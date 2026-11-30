@@ -179,24 +179,22 @@ export default function UsersPage() {
                         .toUpperCase()}
                     </span>
                     <div className="leading-tight">
-                      <p className="font-semibold">
-                        {u.name}
-                        {u.is_staff && (
-                          <Badge variant="secondary" className="ml-2">
-                            Admin
-                          </Badge>
-                        )}
-                      </p>
+                      <p className="font-semibold">{u.name}</p>
                       <p className="text-muted-foreground text-xs">{u.email}</p>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{u.designation || "—"}</TableCell>
                 <TableCell>
-                  {u.groups?.[0] != null ? (
-                    <Badge variant="secondary">
-                      {groupName.get(u.groups[0]) ?? `Role #${u.groups[0]}`}
-                    </Badge>
+                  {u.is_staff || u.is_superuser || u.groups?.[0] != null ? (
+                    <div className="flex flex-wrap gap-1">
+                      {(u.is_staff || u.is_superuser) && <Badge variant="brand">Admin</Badge>}
+                      {u.groups?.[0] != null && (
+                        <Badge variant="secondary">
+                          {groupName.get(u.groups[0]) ?? `Role #${u.groups[0]}`}
+                        </Badge>
+                      )}
+                    </div>
                   ) : (
                     "—"
                   )}
