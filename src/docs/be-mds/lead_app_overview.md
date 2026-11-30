@@ -270,73 +270,45 @@ This endpoint allows unauthenticated lead creation from external websites, landi
 
 ---
 
-## OrbitChat Lead Sync
+## Orbit chat leads
 
-OrbitChat AI leads are polled automatically by a daily Celery Beat task (`poll-orbitchat-leads-daily`, midnight UTC) and created as leads in the CRM.
+New Orbit chat contacts who share a phone number become leads. An admin sets
+it up on **Settings › Orbit chat**: the Orbit chat account (email and password,
+saved encrypted), the branch new leads go to (default: the website leads'
+branch) and the switch. Contacts created before the switch was turned on are
+never imported.
+
+| Method | Endpoint | What it does |
+|--------|----------|--------------|
+| GET / PUT / DELETE | `/api/settings/orbitchat/` | The account and branch. A blank password keeps the saved one. DELETE removes the account and turns the switch off |
+| POST | `/api/settings/orbitchat/test/` | Signs in with the account as typed and reads the newest 50 contacts |
+| POST / DELETE | `/api/settings/orbitchat/switch/` | On (from now) / off |
+| POST | `/api/settings/orbitchat/check-now/` | Runs the sync at once |
+
+All are admin (`is_staff`) only.
 
 ### How it works
 
-1. A `requests`-based client logs into `https://base.orbitchat.ai/api/auth/user/login` using `ORBITCHAT_EMAIL` / `ORBITCHAT_PASSWORD`.
-2. It fetches all contacts from `GET https://base.orbitchat.ai/api/contacts` with a Bearer token.
-3. Each contact is mapped to a new `Lead` via `apps.orbitchat.services.create_lead_from_orbitchat_contact`.
+1. The CRM signs in at `https://workspace.orbitchat.ai/api/auth/user/login` (`ORBITCHAT_API_URL` changes the address) and keeps the token for 20 minutes.
+2. It reads `GET /api/contacts?date_from=…&ordering=date_created`, 200 at a time: every 5 minutes over the last 2 days, and nightly (NPT 02:30) over the last 30 days, never before the switch went on.
+3. A contact with a phone number becomes a lead (`apps.orbitchat.services.handle_contact`). If the number matches a lead in any branch, the course is added to that lead instead. A contact without a number is read again on later runs, in case it shares one.
+4. Each handled contact is kept in `orbitchat_contacts` (`OrbitChatContact`), so it is never handled twice.
 
-### Field mapping
-
-| OrbitChat field | CRM Lead field |
-|-----------------|----------------|
-| `name` | `full_name` |
+| Orbit chat contact | CRM lead |
+|--------------------|----------|
+| `name` (or the phone number) | `full_name` |
 | `phone` | `phone` |
-| `email` | `email` |
-| `notes` | `notes` (also used to guess a course interest) |
-| `created_at` | `custom_data.created_at` |
-| `id` | `custom_data.orbitchat_id` |
-| `channel_type` | `source` (mapped below) |
-| — | `lead_type` = first LeadType |
-
-### Channel → Source mapping
-
-| `channel_type` | CRM `source` |
-|----------------|--------------|
-| `instagram` | Instagram |
-| `facebook` | Facebook |
-| `messenger` | Messenger |
-| `whatsapp` | WhatsApp |
-| `tiktok` | TikTok |
-| `chat_widget` | Chat Widget |
-
-The source is matched by name via `get_or_create_source`; if the source doesn't exist it is created.
-
-### Deduplication
-
-A contact is **skipped** if an existing lead already has the same `custom_data.orbitchat_id` **or** the same `phone` (only when phone is provided — contacts with no phone are not deduped against each other). This prevents duplicate leads on re-poll.
-
-### Configuration (`.env`)
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ORBITCHAT_API_URL` | `https://base.orbitchat.ai` | OrbitChat base URL |
-| `ORBITCHAT_EMAIL` | — | OrbitChat login email |
-| `ORBITCHAT_PASSWORD` | — | OrbitChat login password |
-
-**Note:** If the password contains `$`, quote it in `.env` (e.g. `ORBITCHAT_PASSWORD='s26@dPqB$dt2Ye'`) so docker-compose doesn't try to interpolate it.
+| `email`, `address` | `email`, `address` |
+| `channel_type` | `source` and `heard_from`: Instagram, Facebook, Messenger, WhatsApp, TikTok, Chat Widget, else "Orbit chat" |
+| a `leads_fields` answer whose key or label mentions "course" | the primary course enquiry (matched to a course; never makes a new course) |
+| `id`, `channel_type` | `custom_data.orbitchat_id`, `custom_data.orbitchat_channel` |
 
 ### Manual run
 
 ```bash
-# Full sync (all contacts)
-docker compose exec web python -c "from apps.orbitchat.tasks import poll_orbitchat_leads_task; print(poll_orbitchat_leads_task())"
-
-# Limited sync (first N contacts only — useful for testing)
-docker compose exec web python -c "from apps.orbitchat.tasks import poll_orbitchat_leads_task; print(poll_orbitchat_leads_task(limit=5))"
-
-# Or via Celery (async, requires worker running):
-docker compose exec web python -c "from apps.orbitchat.tasks import poll_orbitchat_leads_task; print(poll_orbitchat_leads_task.delay(limit=5))"
+docker compose exec web python manage.py shell -c "from apps.orbitchat.services import run_sync; print(run_sync())"
 ```
 
-**Frontend note:** the sync is entirely backend-side. OrbitChat leads simply appear in
-`/api/leads/` with `source` set to the channel and `custom_data.orbitchat_id` populated — no
-frontend integration is required, though `custom_data.orbitchat_id` is a useful marker if the
-lead list ever needs to badge chat-sourced leads.
 
 ---
 

@@ -1,4 +1,4 @@
-import { Lock, Pencil, Plus, RefreshCcw, Trash2 } from "lucide-react";
+import { Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -43,9 +43,8 @@ import {
   useLearningModes,
 } from "@/hooks/use-lead-config";
 import { cn } from "@/lib/utils";
-import { formatDateTime } from "@/lib/leads-format";
-import { useOrbitChatSyncState, useUpdateOrbitChatSync } from "@/hooks/use-orbitchat";
 import { EmailSettingsPanel } from "./email-settings";
+import { OrbitChatSettingsPanel } from "./orbitchat-settings";
 import { OrganisationSettingsPanel } from "./organisation-settings";
 import { StorageSettingsPanel } from "./storage-settings";
 import { TidyCalSettingsPanel } from "./tidycal-settings";
@@ -58,10 +57,10 @@ type Section =
   | "tags"
   | "learning_modes"
   | "institutions"
-  | "integrations"
   | "storage"
   | "email"
   | "tidycal"
+  | "orbitchat"
   | "organisation";
 
 const SECTIONS: { key: Section; label: string }[] = [
@@ -72,10 +71,10 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: "tags", label: "Tags" },
   { key: "learning_modes", label: "Learning modes" },
   { key: "institutions", label: "Institutions" },
-  { key: "integrations", label: "Integrations" },
   { key: "storage", label: "Cloud storage" },
   { key: "email", label: "Email" },
   { key: "tidycal", label: "TidyCal" },
+  { key: "orbitchat", label: "Orbit chat" },
   { key: "organisation", label: "Organisation" },
 ];
 
@@ -299,44 +298,6 @@ function EditorDialog({
   );
 }
 
-/* ------------------------------------------------------------- integrations */
-
-function OrbitChatSyncCard({ canManage }: { canManage: boolean }) {
-  const stateQ = useOrbitChatSyncState(canManage);
-  const update = useUpdateOrbitChatSync();
-  const state = stateQ.data;
-
-  return (
-    <div className="bg-surface-container-low flex items-start justify-between gap-4 rounded-lg border p-4">
-      <div className="min-w-0 space-y-1">
-        <div className="flex items-center gap-2">
-          <RefreshCcw className="text-brand size-4 shrink-0" />
-          <p className="text-sm font-semibold">OrbitChat lead sync</p>
-        </div>
-        <p className="text-muted-foreground text-xs">
-          Hourly automatic import of OrbitChat contacts as CRM leads. Toggling takes effect on the
-          next hourly tick — no restart needed.
-        </p>
-        <p className="text-muted-foreground text-xs">
-          Last sync:{" "}
-          {state?.last_sync_at ? (
-            formatDateTime(state.last_sync_at)
-          ) : stateQ.isLoading ? (
-            "…"
-          ) : (
-            "never"
-          )}
-        </p>
-      </div>
-      <Switch
-        disabled={!canManage || update.isPending}
-        checked={state?.is_enabled ?? false}
-        onCheckedChange={(checked) => update.mutate({ is_enabled: checked })}
-      />
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------- page */
 
 function RowItem({
@@ -460,12 +421,14 @@ export default function SettingsPage() {
     }
   }
 
-  const isIntegrations = section === "integrations";
-  // Cloud storage, Email, TidyCal and Organisation have their own panels, not the list + editor.
+  // Cloud storage, Email, TidyCal, Orbit chat and Organisation have their own panels, not the list + editor.
   const isSystem =
-    section === "storage" || section === "email" || section === "tidycal" || section === "organisation";
+    section === "storage" ||
+    section === "email" ||
+    section === "tidycal" ||
+    section === "orbitchat" ||
+    section === "organisation";
   const { user } = useAuth();
-  // OrbitChat sync-state is staff-only per the API guide.
   const canManageIntegrations = !!user?.is_staff;
 
   return (
@@ -509,6 +472,8 @@ export default function SettingsPage() {
               <OrganisationSettingsPanel />
             ) : section === "tidycal" ? (
               <TidyCalSettingsPanel />
+            ) : section === "orbitchat" ? (
+              <OrbitChatSettingsPanel />
             ) : (
               <EmailSettingsPanel />
             )
@@ -519,33 +484,13 @@ export default function SettingsPage() {
               </CardContent>
             </Card>
           )
-        ) : isIntegrations ? (
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle className="text-base">{heading}</CardTitle>
-                <p className="text-muted-foreground mt-1 text-xs">
-                  Third-party services that feed data into the CRM.
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {canManageIntegrations ? (
-                <OrbitChatSyncCard canManage={canManageIntegrations} />
-              ) : (
-                <p className="text-muted-foreground py-8 text-center text-sm">
-                  Only administrators can manage integrations.
-                </p>
-              )}
-            </CardContent>
-          </Card>
         ) : (
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-base">{heading}</CardTitle>
               </div>
-              {canManage && !isIntegrations && (
+              {canManage && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -583,7 +528,7 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {!isIntegrations && !isSystem && (
+      {!isSystem && (
         <EditorDialog
           open={editorOpen}
           onClose={() => {
