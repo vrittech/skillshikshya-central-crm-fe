@@ -21,6 +21,13 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   Table,
   TableBody,
   TableCell,
@@ -28,9 +35,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DailyBarChart, MeterList } from "@/components/charts";
 import { useBranchScope } from "@/context/branch-scope";
 import { CALL_OUTCOMES, CALL_OUTCOME_TONE } from "@/data/lead-lookups";
 import { useCalls, useCallsSummary } from "@/hooks/use-calls";
+import { callsService } from "@/services/calls.service";
 import { useUsers } from "@/hooks/use-users";
 import { formatDateTime, formatDuration, formatPhone } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
@@ -85,11 +94,20 @@ function Kpi({
   );
 }
 
-function CallRow({ call }: { call: ApiCall }) {
+function CallRow({
+  call,
+  onSelect,
+}: {
+  call: ApiCall;
+  onSelect: (call: ApiCall) => void;
+}) {
   const outbound = call.direction === "outbound";
   const DirectionIcon = outbound ? PhoneOutgoing : PhoneIncoming;
   return (
-    <TableRow>
+    <TableRow
+      className="cursor-pointer hover:bg-muted/50"
+      onClick={() => onSelect(call)}
+    >
       <TableCell className="pl-6 whitespace-nowrap">{formatDateTime(call.call_timestamp)}</TableCell>
       <TableCell>
         <Link to={`/leads/${call.lead}`} className="font-semibold hover:underline">
@@ -222,6 +240,8 @@ export default function CallsPage() {
   const [outcome, setOutcome] = useState("all");
   const [by, setBy] = useState("all");
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [selectedCall, setSelectedCall] = useState<ApiCall | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -249,16 +269,30 @@ export default function CallsPage() {
   const s = summary.data;
   const rows = list.data?.results ?? [];
   const count = list.data?.count ?? 0;
+  const handleExport = async () => {
+  setExporting(true);
+  try {
+    await callsService.exportCalls(filters);
+  } catch (error) {
+    console.error("Failed to export calls:", error);
+  } finally {
+    setExporting(false);
+  }
+};
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Calls</h1>
+      <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Calls</h1>
         </div>
+
+        <Button onClick={handleExport} disabled={exporting}>
+          {exporting ? "Exporting..." : "Export CSV"}
+        </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi
           label="Calls"
           value={s?.calls}
@@ -272,9 +306,56 @@ export default function CallsPage() {
           value={s?.average_seconds ? formatDuration(s.average_seconds) : "—"}
           loading={summary.isLoading}
         />
-      </div>
+      <Kpi
+          label="Connect rate"
+          value={s ? `${s.connect_rate}%` : "—"}
+          sub={s ? `${s.connected} connected calls` : undefined}
+          loading={summary.isLoading}
+        />
+        </div>
 
-      <div className="bg-card overflow-hidden rounded-lg border">
+  <div className="grid gap-4 lg:grid-cols-2">
+    <Card>
+      <CardHeader>
+        <CardDescription>Daily call activity</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DailyBarChart
+          data={(s?.daily_calls ?? []).map((item) => ({
+            date: item.day,
+            value: item.count,
+          }))}
+          unit={["call", "calls"]}
+          emptyText="No calls recorded yet"
+        />
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardDescription>Top 10 callers</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <MeterList
+          rows={(s?.top_callers ?? []).map((item) => ({
+            label: item.caller || "Unknown",
+            value: item.call_count,
+            share:
+              s?.top_callers?.[0]?.call_count
+                ? (item.call_count / s.top_callers[0].call_count) * 100
+                : 0,
+          }))}
+        />
+        {(!s?.top_callers || s.top_callers.length === 0) && (
+          <p className="text-muted-foreground text-sm">
+            No caller data available yet.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  </div>
+
+  <div className="bg-card overflow-hidden rounded-lg border">
         <div className="flex flex-wrap items-center gap-2 border-b p-4">
           <div className="relative min-w-[14rem] flex-1">
             <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -357,13 +438,43 @@ export default function CallsPage() {
                 </TableRow>
               )}
               {rows.map((c) => (
-                <CallRow key={c.id} call={c} />
-              ))}
+          <CallRow
+  key={c.id}
+  call={c}
+  onSelect={setSelectedCall}
+/>              ))}
             </TableBody>
           </Table>
         </div>
         <Pager page={page} count={count} shown={rows.length} onPage={setPage} />
       </div>
+
+      <Sheet
+        open={selectedCall !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedCall(null);
+        }}
+      >
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Call details</SheetTitle>
+          </SheetHeader>
+
+          {selectedCall && (
+            <SheetBody>
+              <p><strong>Lead:</strong> {selectedCall.lead_name}</p>
+              <p><strong>Reference:</strong> {selectedCall.lead_reference_number || "—"}</p>
+              <p><strong>Phone:</strong> {selectedCall.phone_number || "—"}</p>
+              <p><strong>Direction:</strong> {selectedCall.direction}</p>
+              <p><strong>Date:</strong> {formatDateTime(selectedCall.call_timestamp)}</p>
+              <p><strong>Duration:</strong> {formatDuration(selectedCall.duration_seconds)}</p>
+              <p><strong>Outcome:</strong> {selectedCall.outcome || "—"}</p>
+              <p><strong>Logged by:</strong> {selectedCall.created_by_name || "—"}</p>
+              <p><strong>Notes:</strong> {selectedCall.notes || "—"}</p>
+            </SheetBody>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

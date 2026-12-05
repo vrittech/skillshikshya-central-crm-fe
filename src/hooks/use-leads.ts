@@ -375,6 +375,7 @@ export function useAddCall(leadId?: number) {
       void qc.invalidateQueries({ queryKey: ["leads"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not log call")),
   });
