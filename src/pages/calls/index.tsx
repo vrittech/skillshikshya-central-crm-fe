@@ -4,6 +4,7 @@ import {
   PhoneIncoming,
   PhoneOutgoing,
   PlayCircle,
+  Plus,
   Search,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -36,12 +37,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DailyBarChart, MeterList } from "@/components/charts";
-import { useBranchScope } from "@/context/branch-scope";
-import { CALL_OUTCOMES, CALL_OUTCOME_TONE } from "@/data/lead-lookups";
+import { useRole } from "@/context/role";
 import { useCalls, useCallsSummary } from "@/hooks/use-calls";
+import { useLeadStatuses } from "@/hooks/use-lead-config";
+import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
 import { callsService } from "@/services/calls.service";
 import { useUsers } from "@/hooks/use-users";
-import { formatDateTime, formatDuration, formatPhone } from "@/lib/leads-format";
+import { OutcomeBadge } from "@/pages/leads/components/lead-badges";
+import { CallRecordingPlayer } from "@/pages/leads/components/voice-notes";
+import { formatDateTime, formatDue, formatDuration, formatPhone } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import type { ApiCall, CallsFilters } from "@/types/calls-api";
 
@@ -56,10 +60,6 @@ function talkTime(seconds: number | undefined) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
-}
-
-function outcomeLabel(value: string) {
-  return CALL_OUTCOMES.find((o) => o.value === value)?.label ?? value.replace(/_/g, " ");
 }
 
 function Kpi({
@@ -132,6 +132,9 @@ function CallRow({
       <TableCell className="whitespace-nowrap tabular-nums">
         <span className="inline-flex items-center gap-1.5">
           {formatDuration(call.duration_seconds)}
+          {call.recording && (
+            <CallRecordingPlayer leadId={call.lead} callId={call.id} seconds={call.recording.duration_seconds} />
+          )}
           {call.recording_url && (
             <a
               href={call.recording_url}
@@ -147,18 +150,7 @@ function CallRow({
         </span>
       </TableCell>
       <TableCell>
-        {call.outcome ? (
-          <span
-            className={cn(
-              "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-              CALL_OUTCOME_TONE[call.outcome] ?? "bg-muted text-muted-foreground",
-            )}
-          >
-            {outcomeLabel(call.outcome)}
-          </span>
-        ) : (
-          "—"
-        )}
+        {call.outcome ? <OutcomeBadge outcome={call.outcome} /> : "—"}
       </TableCell>
       <TableCell className="whitespace-nowrap">{call.created_by_name ?? "—"}</TableCell>
       <TableCell className="text-muted-foreground max-w-[16rem]">
@@ -174,7 +166,7 @@ function CallRow({
         {call.next_followup_at || call.next_action ? (
           <>
             {call.next_followup_at && (
-              <p className="text-foreground whitespace-nowrap">{formatDateTime(call.next_followup_at)}</p>
+              <p className="text-foreground whitespace-nowrap">{formatDue(call.next_followup_at)}</p>
             )}
             {call.next_action && (
               <p className="line-clamp-2 text-xs" title={call.next_action}>
@@ -229,8 +221,9 @@ function Pager({
 }
 
 export default function CallsPage() {
-  const branchId = useBranchScope().branchId ?? undefined;
-  const users = useUsers(1, 100, "", undefined, true);
+  const users = useUsers(1, 100, "", true);
+  const { can } = useRole();
+  const [adding, setAdding] = useState(false);
 
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -238,6 +231,7 @@ export default function CallsPage() {
   const [to, setTo] = useState("");
   const [direction, setDirection] = useState("all");
   const [outcome, setOutcome] = useState("all");
+  const statusesQ = useLeadStatuses();
   const [by, setBy] = useState("all");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
@@ -256,9 +250,8 @@ export default function CallsPage() {
       direction: direction === "all" ? undefined : (direction as CallsFilters["direction"]),
       outcome: outcome === "all" ? undefined : outcome,
       created_by: by === "all" ? undefined : Number(by),
-      branch_id: branchId,
     }),
-    [debounced, from, to, direction, outcome, by, branchId],
+    [debounced, from, to, direction, outcome, by],
   );
 
   // Any filter change goes back to the first page.
@@ -286,11 +279,17 @@ export default function CallsPage() {
         <div>
       <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Calls</h1>
         </div>
-
         <Button onClick={handleExport} disabled={exporting}>
           {exporting ? "Exporting..." : "Export CSV"}
         </Button>
+        {can("leads.log_activity") && (
+          <Button variant="brand" onClick={() => setAdding(true)}>
+            <Plus /> Add call
+          </Button>
+        )}
       </div>
+
+      <LogCallDialog open={adding} onClose={() => setAdding(false)} pickLead />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi
@@ -383,9 +382,9 @@ export default function CallsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All outcomes</SelectItem>
-              {CALL_OUTCOMES.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
+              {(statusesQ.data?.results ?? []).map((st) => (
+                <SelectItem key={st.id} value={st.name}>
+                  {st.name}
                 </SelectItem>
               ))}
             </SelectContent>

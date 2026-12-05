@@ -16,13 +16,14 @@ const KEY = ["online-counseling"];
 // it reads TidyCal again only when a booking changes.
 const STALE = 30_000;
 
-export function useCounselingSummary(host: HostFilter) {
+export function useCounselingSummary(host: HostFilter, enabled = true) {
   return useQuery({
     queryKey: [...KEY, "summary", host],
     queryFn: () => onlineCounselingService.summary(host),
     staleTime: STALE,
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

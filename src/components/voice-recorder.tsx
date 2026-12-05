@@ -80,6 +80,8 @@ export function VoiceRecorder({
   onChange,
   onBusyChange,
   disabled,
+  maxSeconds = MAX_RECORDING_SECONDS,
+  bitsPerSecond,
   className,
 }: {
   value: RecordedAudio | null;
@@ -87,6 +89,10 @@ export function VoiceRecorder({
   /** True while the microphone is on, so a form can wait before saving. */
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
+  /** Recording stops by itself at this length. */
+  maxSeconds?: number;
+  /** Lower for long recordings, so they stay small. */
+  bitsPerSecond?: number;
   className?: string;
 }) {
   const [mode, setMode] = useState<Mode>("idle");
@@ -169,7 +175,10 @@ export function VoiceRecorder({
     const samples = new Uint8Array(analyser?.fftSize ?? 0);
 
     const chunks: Blob[] = [];
-    const rec = new MediaRecorder(stream.current, type ? { mimeType: type } : undefined);
+    const rec = new MediaRecorder(stream.current, {
+      ...(type ? { mimeType: type } : {}),
+      ...(bitsPerSecond ? { audioBitsPerSecond: bitsPerSecond } : {}),
+    });
     rec.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
@@ -217,7 +226,7 @@ export function VoiceRecorder({
       if (s !== lastSecond) {
         lastSecond = s;
         setSeconds(s);
-        if (s >= MAX_RECORDING_SECONDS && rec.state !== "inactive") rec.stop();
+        if (s >= maxSeconds && rec.state !== "inactive") rec.stop();
       }
       frame.current = requestAnimationFrame(tick);
     };

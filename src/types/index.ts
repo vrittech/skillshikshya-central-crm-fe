@@ -13,6 +13,21 @@ export interface Workspace {
   is_default: boolean;
 }
 
+/** What a workspace holds; only the kinds it has any of. */
+export type WorkspaceCounts = Partial<
+  Record<"leads" | "courses" | "batches" | "students" | "teams_licences" | "call_minutes", number>
+>;
+
+/** A workspace on Settings › Workspaces (admins only). */
+export interface ManagedWorkspace extends Workspace {
+  position: number;
+  counts: WorkspaceCounts;
+  /** People who can open it. */
+  users_count: number;
+  /** Why it can't be deleted; blank when it can. */
+  blocked_reason: string;
+}
+
 export interface User {
   id: number;
   name: string;
@@ -43,10 +58,6 @@ export interface User {
   /** False until someone added in the app opens their invite and sets a password. */
   email_verified?: boolean;
   last_login: string | null;
-  /** Assigned branch FK id (nullable). Pending backend support — see docs/user-branch-counselor-handoff.md. */
-  branch: number | null;
-  /** Denormalized branch label (read-only). */
-  branch_name?: string | null;
   /** Call minutes left in the open workspace, in seconds (read-only; admins add minutes, calls use them). */
   call_seconds_balance?: number;
   /** Ids of the workspaces this user may open (staff open every one). */
@@ -75,7 +86,6 @@ export interface RegisterPayload {
   work_sat?: boolean;
   exclude_from_calls?: boolean;
   exclude_from_enrollment?: boolean;
-  branch?: number | null;
   groups?: number[];
   workspaces?: number[];
   /** Administrator: only an administrator may change it, never their own. */
@@ -94,6 +104,8 @@ export interface Group {
 
 export interface ApiNotification {
   id: number;
+  /** "followup_missed" plays a sound when it arrives. */
+  kind?: "" | "followup_reminder" | "followup_missed";
   title: string;
   message: string;
   link: string | null;
@@ -140,8 +152,6 @@ export interface UserListParams {
   group?: number;
   /** Comma-separated role ids: users in any of them. */
   group__in?: string;
-  /** Users in this branch. */
-  branch_id?: number;
   /** Only people who can open the current workspace (pickers). */
   in_workspace?: boolean;
   ordering?: string;
@@ -182,8 +192,6 @@ export interface CourseListParams {
   name?: string;
   course_type?: CourseType;
   ordering?: string;
-  /** Branch scoping — see lead_app_overview.md §Branch Scoping. */
-  branch_id?: number;
 }
 
 /* ------------------------------------------------------------------ batches */
@@ -202,14 +210,13 @@ export interface Batch {
   end_time: string | null;
   duration_minutes: number | null;
   is_active: boolean;
-  branch: number | null;
   created_by: number | null;
   created_at?: string;
   updated_at?: string;
 }
 
 export type BatchPayload = Partial<
-  Pick<Batch, "name" | "description" | "start_time" | "end_time" | "is_active" | "branch">
+  Pick<Batch, "name" | "description" | "start_time" | "end_time" | "is_active">
 >;
 
 export interface BatchListParams {
@@ -219,7 +226,6 @@ export interface BatchListParams {
   name?: string;
   is_active?: boolean;
   ordering?: string;
-  branch_id?: number;
 }
 
 /** A specific run of a course — named cohort + shift + dates. */
@@ -255,8 +261,6 @@ export interface CourseBatch {
   /** Pending enrollments that chose this batch; they take a seat on confirm. */
   waiting_count?: number;
   is_active: boolean;
-  branch: number | null;
-  branch_name?: string | null;
   created_by: number | null;
   created_by_name?: string | null;
   created_at?: string;
@@ -449,7 +453,6 @@ export type CourseBatchPayload = Partial<
     | "status"
     | "trainer"
     | "is_active"
-    | "branch"
   >
 > &
   Required<Pick<CourseBatch, "batch">>;
@@ -469,5 +472,4 @@ export interface CourseBatchListParams {
   status?: CourseBatchStatus | CourseBatchStatus[];
   mode?: CourseBatchMode;
   ordering?: string;
-  branch_id?: number;
 }

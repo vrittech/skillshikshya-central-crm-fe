@@ -13,18 +13,27 @@ import { authService } from "@/services/auth.service";
 
 type Mode = "login" | "forgot-email" | "forgot-sent";
 
+/** A path in this app to go to after signing in; anything else goes home. */
+function safeNext(from: string | undefined) {
+  if (!from || !from.startsWith("/") || from.startsWith("//") || from.startsWith("/login")) return "/";
+  return from;
+}
+
 export default function LoginPage() {
   const { status, login } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
   const location = useLocation();
+  const state = location.state as { email?: string; from?: string } | null;
   // After accepting an invite, the email is filled in.
-  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? "");
+  const [email, setEmail] = useState(state?.email ?? "");
+  // The page the user was sent here from, e.g. a lead opened from an email.
+  const next = safeNext(state?.from);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (status === "authenticated") return <Navigate to="/" replace />;
+  if (status === "authenticated") return <Navigate to={next} replace />;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -41,7 +50,7 @@ export default function LoginPage() {
     e.preventDefault();
     void run(async () => {
       await login(email, password);
-      navigate("/", { replace: true });
+      navigate(next, { replace: true });
     });
   };
 

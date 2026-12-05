@@ -7,15 +7,14 @@ import { useGroups } from "@/hooks/use-groups";
 import type { RegisterPayload, UpdateUserPayload } from "@/types";
 
 /** inWorkspace: only people who can open the current workspace (for pickers and filters). */
-export function useUsers(page: number, pageSize: number, search = "", branchId?: number, inWorkspace = false) {
+export function useUsers(page: number, pageSize: number, search = "", inWorkspace = false) {
   return useQuery({
-    queryKey: ["users", page, pageSize, search, branchId ?? null, inWorkspace],
+    queryKey: ["users", page, pageSize, search, inWorkspace],
     queryFn: () =>
       usersService.list({
         page,
         page_size: pageSize,
         search: search || undefined,
-        branch_id: branchId,
         in_workspace: inWorkspace || undefined,
       }),
     placeholderData: keepPreviousData,
@@ -23,11 +22,10 @@ export function useUsers(page: number, pageSize: number, search = "", branchId?:
 }
 
 /**
- * Assignable counselors — active users in the "Counselor" role (Django group),
- * optionally scoped to a branch. Falls back to all active users if no group
- * named like "counselor" exists. Only meaningful on the live API path.
+ * Assignable counselors — active users in the "Counselor" role (Django group).
+ * Falls back to all active users if no group named like "counselor" exists. Only meaningful on the live API path.
  */
-export function useCounselors(search = "", branchId?: number, enabled = true) {
+export function useCounselors(search = "", enabled = true) {
   const groups = useGroups(enabled);
   // Every role named like "counselor" ("Counselor", "Senior Counselor"…).
   // With none, anyone can be picked.
@@ -36,13 +34,12 @@ export function useCounselors(search = "", branchId?: number, enabled = true) {
     .map((g) => g.id)
     .join(",");
   return useQuery({
-    queryKey: ["users", "counselors", search, branchId ?? null, counselorGroups],
+    queryKey: ["users", "counselors", search, counselorGroups],
     queryFn: () =>
       usersService.list({
         page: 1,
         page_size: 100,
         search: search || undefined,
-        branch_id: branchId,
         group__in: counselorGroups || undefined,
         is_active: true,
         in_workspace: true,
@@ -53,15 +50,14 @@ export function useCounselors(search = "", branchId?: number, enabled = true) {
   });
 }
 
-/** Active users of a branch a sale can be credited to (users without the user right see themselves). */
-export function useAgentOptions(branchId?: number | null, enabled = true) {
+/** Active users a sale can be credited to (users without the user right see themselves). */
+export function useAgentOptions(enabled = true) {
   return useQuery({
-    queryKey: ["users", "agents", branchId ?? null],
+    queryKey: ["users", "agents"],
     queryFn: () =>
       usersService.list({
         page: 1,
         page_size: 200,
-        branch_id: branchId ?? undefined,
         is_active: true,
         in_workspace: true,
         ordering: "name",

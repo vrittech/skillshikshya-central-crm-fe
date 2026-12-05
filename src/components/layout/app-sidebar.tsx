@@ -1,6 +1,5 @@
 import {
   BookOpen,
-  Building2,
   CalendarClock,
   ChevronDown,
   CreditCard,
@@ -104,7 +103,6 @@ const navGroups: NavGroup[] = [
     label: "Setup",
     items: [
       { to: "/courses", label: "Courses", icon: BookOpen, cap: "courses.view" },
-      { to: "/branches", label: "Branches", icon: Building2, cap: "branches.view" },
       { to: "/users", label: "Users", icon: Users, cap: "users.manage" },
       { to: "/roles", label: "Roles & permissions", icon: ShieldCheck, cap: "users.manage", staffOnly: true },
       { to: "/settings", label: "Settings", icon: Settings, cap: "settings.view", staffOnly: true },

@@ -20,9 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAuth } from "@/context/auth";
-import { useBranchScope } from "@/context/branch-scope";
-import { useBranches } from "@/hooks/use-branches";
 import { useImportLeads, useLeadImportPreview } from "@/hooks/use-leads";
 import { useCounselors } from "@/hooks/use-users";
 import { apiErrorMessage } from "@/lib/api";
@@ -40,7 +37,7 @@ import type { FilterOption, LeadFilterOptions } from "./lead-filters";
 
 type Step = "file" | "review" | "done";
 type RowFilter = "all" | ApiLeadImportRow["status"];
-type DefaultKey = "source" | "status" | "priority" | "course" | "branch" | "counselor";
+type DefaultKey = "source" | "status" | "priority" | "course" | "counselor";
 
 const NONE = "none";
 const EMPTY: Record<DefaultKey, string> = {
@@ -48,7 +45,6 @@ const EMPTY: Record<DefaultKey, string> = {
   status: NONE,
   priority: NONE,
   course: NONE,
-  branch: NONE,
   counselor: NONE,
 };
 const MAX_SHOWN = 300;
@@ -93,7 +89,7 @@ function duplicateText(r: ApiLeadImportRow) {
   if (r.matches.length) {
     const m = r.matches[0];
     const more = r.matches.length > 1 ? ` and ${r.matches.length - 1} more` : "";
-    return `Phone is already on ${m.reference_number} (${m.full_name}${m.branch_name ? `, ${m.branch_name}` : ""})${more}.`;
+    return `Phone is already on ${m.reference_number} (${m.full_name})${more}.`;
   }
   return r.same_as_row ? `Same phone as row ${r.same_as_row}.` : "";
 }
@@ -179,9 +175,6 @@ export function LeadImportDialog({
   onClose: () => void;
   options: LeadFilterOptions;
 }) {
-  const { user } = useAuth();
-  const walled = !!user && !user.is_staff && !user.is_superuser && user.branch != null;
-  const scoped = useBranchScope().branchId;
   const [step, setStep] = useState<Step>("file");
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -196,10 +189,7 @@ export function LeadImportDialog({
   const check = useLeadImportPreview();
   const save = useImportLeads();
 
-  const branchId = defaults.branch !== NONE ? Number(defaults.branch) : walled ? (user?.branch ?? undefined) : undefined;
-  const branchesQ = useBranches(1, 100, "", open && !walled);
-  const counselorsQ = useCounselors("", branchId, open);
-  const branchOptions = (branchesQ.data?.results ?? []).map((b) => ({ value: String(b.id), label: b.name }));
+  const counselorsQ = useCounselors("", open);
   const counselorOptions = (counselorsQ.data?.results ?? []).map((u) => ({
     value: String(u.id),
     label: u.name || u.email,
@@ -209,17 +199,16 @@ export function LeadImportDialog({
     if (!open) return;
     setStep("file");
     setFile(null);
-    // An admin looking at one branch imports into it.
-    setDefaults(scoped != null ? { ...EMPTY, branch: String(scoped) } : EMPTY);
+    setDefaults(EMPTY);
     setFileError(null);
     setPreview(null);
     setResult(null);
     setFilter("all");
     setIncludeDuplicates(false);
-  }, [open, scoped]);
+  }, [open]);
 
   const setDefault = (key: DefaultKey) => (v: string) =>
-    setDefaults((d) => ({ ...d, [key]: v, ...(key === "branch" ? { counselor: NONE } : {}) }));
+    setDefaults((d) => ({ ...d, [key]: v }));
 
   function pick(next: File | null | undefined) {
     setFileError(null);
@@ -245,7 +234,6 @@ export function LeadImportDialog({
       default_status: id("status"),
       default_priority: id("priority"),
       default_course: id("course"),
-      default_branch: walled ? undefined : id("branch"),
       default_counselor: id("counselor"),
     };
   }
@@ -393,9 +381,6 @@ export function LeadImportDialog({
                 <DefaultSelect id="imp-status" label="Status" value={defaults.status} onChange={setDefault("status")} options={options.statuses} />
                 <DefaultSelect id="imp-priority" label="Priority" value={defaults.priority} onChange={setDefault("priority")} options={options.priorities} />
                 <DefaultSelect id="imp-course" label="Course" value={defaults.course} onChange={setDefault("course")} options={options.courses} />
-                {!walled && (
-                  <DefaultSelect id="imp-branch" label="Branch" value={defaults.branch} onChange={setDefault("branch")} options={branchOptions} />
-                )}
                 <DefaultSelect id="imp-counselor" label="Counselor" value={defaults.counselor} onChange={setDefault("counselor")} options={counselorOptions} />
               </div>
             </div>

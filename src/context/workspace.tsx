@@ -1,12 +1,12 @@
 /**
  * The workspace the user has open: B2C or Master class. Each has its own
- * leads, settings, call minutes and logins to other tools; branches and
- * company details are shared. The switcher sits under the logo.
+ * leads, settings, call minutes and logins to other tools; company details
+ * are shared. The switcher sits under the logo.
  */
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/auth";
 import { setCurrentWorkspace } from "@/lib/workspace-scope";
 import type { Workspace } from "@/types";
@@ -53,6 +53,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { user, refreshUser } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const userId = user?.id ?? null;
   const workspaces = useMemo(() => user?.open_workspaces ?? [], [user?.open_workspaces]);
 
@@ -63,6 +64,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   let slug = picked.slug;
   if (picked.userId !== userId) {
     slug = userId != null ? readStored(userId) : null;
+    setPicked({ userId, slug });
+  }
+  // A link from an email names the workspace its lead is in (?workspace=b2c).
+  const linked = new URLSearchParams(location.search).get("workspace");
+  if (userId != null && linked && linked !== slug && workspaces.some((w) => w.slug === linked)) {
+    slug = linked;
     setPicked({ userId, slug });
   }
   const workspace = resolve(workspaces, slug);
@@ -82,6 +89,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     },
     [userId, workspace?.slug, queryClient, navigate],
   );
+
+  // Keep the linked workspace open from now on, and take it out of the address.
+  useEffect(() => {
+    if (userId == null || !linked || workspace?.slug !== linked) return;
+    if (readStored(userId) !== linked) {
+      writeStored(userId, linked);
+      void queryClient.resetQueries();
+    }
+    const params = new URLSearchParams(location.search);
+    params.delete("workspace");
+    const search = params.toString();
+    navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash },
+      { replace: true, state: location.state },
+    );
+  }, [userId, linked, workspace?.slug, location, navigate, queryClient]);
 
   // Access was taken away: reload who the user is, which picks another workspace.
   useEffect(() => {

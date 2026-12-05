@@ -18,7 +18,10 @@ export type Capability =
   | "leads.delete" // move to recycle bin
   | "leads.purge" // delete forever
   | "leads.log_activity"
+  | "notes.view"
+  | "notes.add"
   | "followups.complete"
+  | "followups.add"
   | "leads.import"
   | "enrollment.create"
   | "enrollment.manage"
@@ -30,7 +33,6 @@ export type Capability =
   | "minutes.top_up"
   | "settings.view"
   | "recycle_bin.view"
-  | "students.move_branch"
   | "agents.change"
   // Reading a page or a part of a record.
   | "followups.view"
@@ -41,7 +43,6 @@ export type Capability =
   | "invoices.view"
   | "students.view"
   | "courses.view"
-  | "branches.view"
   | "minutes.view"
   | "batches.view"
   | "teams.view"
@@ -62,7 +63,10 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "leads.delete": "lead.delete_lead",
   "leads.purge": "staff",
   "leads.log_activity": ["lead.add_leadcall", "lead.add_followup"],
+  "notes.view": "lead.view_leadactivity",
+  "notes.add": "lead.add_leadactivity",
   "followups.complete": "lead.change_followup",
+  "followups.add": "lead.add_followup",
   "leads.import": "lead.add_lead",
   "enrollment.create": "lead.add_enrollment",
   "enrollment.manage": "lead.change_enrollment",
@@ -74,7 +78,6 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "minutes.top_up": "staff",
   "settings.view": "staff",
   "recycle_bin.view": "lead.delete_lead",
-  "students.move_branch": "student.move_branch",
   "agents.change": "lead.change_sale_agent",
   "followups.view": "lead.view_followup",
   "enquiries.view": "lead.view_leadcourseinterest",
@@ -84,7 +87,6 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "invoices.view": "invoices.view_invoice",
   "students.view": "student.view_student",
   "courses.view": "course.view_course",
-  "branches.view": "branch.view_branch",
   // Call minutes are for people who log calls.
   "minutes.view": "lead.add_leadcall",
   "batches.view": "course.view_coursebatch",

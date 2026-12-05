@@ -25,12 +25,11 @@ import { useChangeAgent, useUpdateEnrollment } from "@/hooks/use-leads";
 import { useAgentOptions } from "@/hooks/use-users";
 import type { ApiEnrollment } from "@/types/leads-api";
 
-/** Agent picker: active users of the branch, plus the agent set now. */
+/** Agent picker: active users, plus the agent set now. */
 export function AgentSelect({
   id,
   value,
   onChange,
-  branchId,
   current,
   enabled = true,
 }: {
@@ -38,12 +37,11 @@ export function AgentSelect({
   /** User id as a string, or "" for none. */
   value: string;
   onChange: (value: string) => void;
-  branchId?: number | null;
   /** The agent set now, kept in the list even if the user can't list users. */
   current?: { id: number; name: string } | null;
   enabled?: boolean;
 }) {
-  const users = useAgentOptions(branchId, enabled);
+  const users = useAgentOptions(enabled);
   const options = [...(users.data?.results ?? [])].map((u) => ({ id: u.id, name: u.name }));
   if (current && !options.some((o) => o.id === current.id)) options.unshift(current);
   options.sort((a, b) => a.name.localeCompare(b.name));
@@ -99,7 +97,6 @@ export function ChangeAgentDialog({
         id="sale-agent"
         value={agent}
         onChange={setAgent}
-        branchId={enrollment.branch}
         current={currentAgent(enrollment)}
         enabled={open}
       />

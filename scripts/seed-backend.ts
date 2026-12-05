@@ -76,20 +76,10 @@ interface Course {
   remarks?: string | null;
 }
 
-interface Branch {
-  name: string;
-  code: string;
-  address?: string | null;
-  phone?: string | null;
-  email?: string | null;
-  is_active?: boolean;
-}
-
 interface Batch {
   name: string;
   description?: string | null;
   is_active?: boolean;
-  branch?: number | null;
 }
 
 const LEAD_TYPES: LeadType[] = [
@@ -183,12 +173,6 @@ const COURSES: Course[] = [
   { course_type: "job_ready_program", name: "UI UX Design Diploma Course (JRP)", full_amount: "72000.00", one_time_payment_discount: "12000.00", syllabus: null, remarks: "" },
 ];
 
-const BRANCHES: Branch[] = [
-  { name: "Kathmandu Main", code: "KTM-MAIN", address: "Sankhamul, Kathmandu", phone: "01-XXXXXXX", email: "ktm@skillshikshya.com", is_active: true },
-  { name: "Lalitpur", code: "LTP", address: "Lagankhel, Lalitpur", phone: "01-XXXXXXX", email: "ltp@skillshikshya.com", is_active: true },
-  { name: "Bhaktapur", code: "BKT", address: "Suryabinayak, Bhaktapur", phone: "01-XXXXXXX", email: "bkt@skillshikshya.com", is_active: true },
-];
-
 const BATCHES: Batch[] = [
   { name: "Morning", description: "Morning time slot (6AM - 10AM)", is_active: true },
   { name: "Day", description: "Day time slot (10AM - 4PM)", is_active: true },
@@ -222,7 +206,6 @@ class SeedClient {
   private priorityIdMap: Map<string, number> = new Map();
   private campaignIdMap: Map<string, number> = new Map();
   private courseIdMap: Map<string, number> = new Map();
-  private branchIdMap: Map<string, number> = new Map();
   private batchIdMap: Map<string, number> = new Map();
 
   constructor() {
@@ -371,27 +354,6 @@ class SeedClient {
     }
   }
 
-  async seedBranches() {
-    console.log("\n📋 Seeding Branches...");
-    for (const branch of BRANCHES) {
-      const key = branch.name;
-      try {
-        const listResponse = await this.client.get(`/branches/?search=${encodeURIComponent(key)}`);
-        const existing = listResponse.data.results.find((r: any) => r.name === key);
-        if (existing) {
-          this.branchIdMap.set(key, existing.id);
-          console.log(`  ↳ "${key}" already exists (id: ${existing.id})`);
-        } else {
-          const createResponse = await this.client.post("/branches/", branch);
-          this.branchIdMap.set(key, createResponse.data.id);
-          console.log(`  ✅ Created "${key}" (id: ${createResponse.data.id})`);
-        }
-      } catch (error: any) {
-        console.error(`  ❌ Failed to create branch "${key}":`, error.response?.data || error.message);
-      }
-    }
-  }
-
   async seedBatches() {
     console.log("\n📋 Seeding Batches (Time Slots)...");
     for (const batch of BATCHES) {
@@ -425,7 +387,6 @@ class SeedClient {
     await this.seedLeadPriorities();
     await this.seedCampaigns();
     await this.seedCourses();
-    await this.seedBranches();
     await this.seedBatches();
 
     console.log("\n✨ Seeding complete!");
@@ -436,7 +397,6 @@ class SeedClient {
     console.log(`   Lead Priorities: ${this.priorityIdMap.size}`);
     console.log(`   Campaigns: ${this.campaignIdMap.size}`);
     console.log(`   Courses: ${this.courseIdMap.size}`);
-    console.log(`   Branches: ${this.branchIdMap.size}`);
     console.log(`   Batches: ${this.batchIdMap.size}`);
   }
 }

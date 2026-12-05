@@ -87,13 +87,11 @@ function PasswordField({
 
 export function GiveLicenceDialog({
   enrollment,
-  branch,
   name,
   open,
   onClose,
 }: {
   enrollment: number;
-  branch?: number | null;
   name?: string;
   open: boolean;
   onClose: () => void;
@@ -102,10 +100,7 @@ export function GiveLicenceDialog({
   const [password, setPassword] = useState("");
   const [send, setSend] = useState(true);
   const give = useGiveLicence();
-  const ready = useTeamsAccounts(
-    { state: "ready", give_at: branch ?? undefined },
-    open,
-  );
+  const ready = useTeamsAccounts({ state: "ready" }, open);
   const accounts = ready.data ?? [];
 
   useEffect(() => {
@@ -146,9 +141,6 @@ export function GiveLicenceDialog({
                 {accounts.map((a) => (
                   <SelectItem key={a.id} value={String(a.id)}>
                     <span className="font-mono">{a.email}</span>
-                    {a.branch_name && (
-                      <span className="text-muted-foreground ml-2 text-xs">{a.branch_name}</span>
-                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -326,7 +318,6 @@ export function TeamsLicenceLine({
       </div>
       <GiveLicenceDialog
         enrollment={enrollment.id}
-        branch={enrollment.branch}
         name={enrollment.student_name ?? enrollment.lead_name}
         open={giving}
         onClose={() => setGiving(false)}

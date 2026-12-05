@@ -15,8 +15,6 @@ export interface AgentInfo {
   email: string;
   designation: string | null;
   phone: string | null;
-  branch: number | null;
-  branch_name: string | null;
   is_active: boolean;
   is_staff: boolean;
 }
@@ -77,7 +75,6 @@ export interface AgentTrend {
 
 export interface AgentSalesReport {
   date_range: { start_date: string | null; end_date: string | null };
-  branch_id: number | null;
   totals: AgentFigures;
   results: AgentRow[];
   trend: AgentTrend;
@@ -91,7 +88,6 @@ export interface AgentSale {
   phone: string | null;
   course_name: string;
   batch_name: string | null;
-  branch_name: string | null;
   status: string;
   status_label: string;
   enrollment_date: string | null;
@@ -140,7 +136,6 @@ export interface AgentChange {
 
 export interface AgentDetailReport {
   date_range: { start_date: string | null; end_date: string | null };
-  branch_id: number | null;
   agent: AgentInfo | null;
   monthly_target: Money;
   figures: AgentFigures;

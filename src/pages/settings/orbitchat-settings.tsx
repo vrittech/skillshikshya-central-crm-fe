@@ -1,5 +1,5 @@
 import { RefreshCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -15,11 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ErrorState } from "@/components/states/error-state";
-import { useBranches } from "@/hooks/use-branches";
 import {
   useCheckOrbitChatNow,
   useOrbitChatSettings,
@@ -60,7 +58,7 @@ export function OrbitChatSettingsPanel() {
   return <OrbitChatForm key={`${query.data.updated_at}-${query.data.email}`} settings={query.data} />;
 }
 
-type Errors = { email?: string; password?: string; branch_id?: string };
+type Errors = { email?: string; password?: string };
 
 function testLine(result: OrbitChatTestResult) {
   if (!result.ok) return result.error;
@@ -77,19 +75,10 @@ function OrbitChatForm({ settings }: { settings: OrbitChatSettings }) {
   const test = useTestOrbitChat();
   const toggle = useOrbitChatSwitch();
   const checkNow = useCheckOrbitChatNow();
-  const branchesQ = useBranches(1, 100);
   const [email, setEmail] = useState(settings.email);
   const [password, setPassword] = useState("");
-  const [branch, setBranch] = useState(settings.branch ? String(settings.branch.id) : "");
   const [errors, setErrors] = useState<Errors>({});
   const [confirmRemove, setConfirmRemove] = useState(false);
-
-  const branches = useMemo(() => {
-    const active = (branchesQ.data?.results ?? []).filter((b) => b.is_active);
-    // The saved branch stays in the list even if it is no longer active.
-    const saved = settings.branch;
-    return saved && !active.some((b) => b.id === saved.id) ? [saved, ...active] : active;
-  }, [branchesQ.data, settings.branch]);
 
   function clearError(field: keyof Errors) {
     setErrors((e) => ({ ...e, [field]: undefined }));
@@ -99,21 +88,20 @@ function OrbitChatForm({ settings }: { settings: OrbitChatSettings }) {
     const next: Errors = {};
     if (fields.includes("email") && !email.trim()) next.email = "Enter the email.";
     if (fields.includes("password") && !password && !settings.password_set) next.password = "Enter the password.";
-    if (fields.includes("branch_id") && !branch) next.branch_id = "Pick a branch.";
     setErrors(next);
     return Object.keys(next).length === 0;
   }
 
   function onSave(event: React.FormEvent) {
     event.preventDefault();
-    if (!check(["email", "password", "branch_id"])) return;
+    if (!check(["email", "password"])) return;
     save.mutate(
-      { email: email.trim(), password, branch_id: Number(branch) },
+      { email: email.trim(), password },
       {
         onError: (err) => {
           const fields = fieldErrorsOf(err);
-          setErrors({ email: fields.email, password: fields.password, branch_id: fields.branch_id });
-          if (!fields.email && !fields.password && !fields.branch_id) {
+          setErrors({ email: fields.email, password: fields.password });
+          if (!fields.email && !fields.password) {
             toast.error(apiErrorMessage(err, "Couldn't save the settings"));
           }
         },
@@ -175,31 +163,6 @@ function OrbitChatForm({ settings }: { settings: OrbitChatSettings }) {
               />
               <FieldError text={errors.password} />
             </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="orbitchat-branch" required>
-              Branch for new leads
-            </Label>
-            <Select
-              value={branch}
-              onValueChange={(value) => {
-                setBranch(value);
-                clearError("branch_id");
-              }}
-            >
-              <SelectTrigger id="orbitchat-branch" className="w-full sm:w-72" aria-invalid={!!errors.branch_id}>
-                <SelectValue placeholder="Pick a branch" />
-              </SelectTrigger>
-              <SelectContent>
-                {branches.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FieldError text={errors.branch_id} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">

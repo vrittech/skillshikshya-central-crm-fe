@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/auth";
+import { useLeadSources } from "@/hooks/use-lead-config";
 import {
   useBookingTypes,
   useBookings,
@@ -299,9 +300,11 @@ function CounselorBlock({ counselor, className }: { counselor: CounselorInfo; cl
   );
 }
 
-/** Opens the New lead form filled in from the booking. */
+/** Opens the New lead form filled in from the booking, with the Online counseling source. */
 function useAddLead() {
   const navigate = useNavigate();
+  const sources = useLeadSources();
+  const counseling = sources.data?.results.find((s) => s.is_active && /counsel/i.test(s.name));
   return (booking: Booking) => {
     const when = DATETIME.format(new Date(booking.starts_at));
     const notes = [
@@ -310,7 +313,14 @@ function useAddLead() {
     ].join("\n");
     navigate("/leads/new", {
       state: {
-        prefill: { full_name: booking.name, email: booking.email, phone: booking.phone, notes },
+        prefill: {
+          full_name: booking.name,
+          email: booking.email,
+          phone: booking.phone,
+          notes,
+          ...(counseling && { source: String(counseling.id) }),
+        },
+        ...(counseling && { prefillLabels: { source: counseling.name } }),
       },
     });
   };
@@ -322,7 +332,6 @@ function LeadChip({ booking, onAdd }: { booking: Booking; onAdd: (b: Booking) =>
       <Link
         to={`/leads/${booking.lead.id}`}
         className="bg-secondary hover:bg-secondary/80 inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[11px] font-medium"
-        title={booking.lead.branch_name || undefined}
       >
         {booking.lead.reference_number}
       </Link>
@@ -374,7 +383,6 @@ function BookingDetails({ booking, className }: { booking: Booking; className?: 
             <dt className="inline">Lead: </dt>
             <dd className="text-foreground inline">
               {booking.lead.name}
-              {booking.lead.branch_name ? ` · ${booking.lead.branch_name}` : ""}
             </dd>
           </div>
         )}

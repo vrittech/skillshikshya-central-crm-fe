@@ -1,14 +1,17 @@
-import { Ban, Check, FileText } from "lucide-react";
+import { ArrowLeftRight, Ban, Check, FileText } from "lucide-react";
 import { useState } from "react";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
-import { usePaymentAction } from "@/hooks/use-leads";
+import { Label } from "@/components/ui/label";
+import { useChangePaymentAccount, usePaymentAction } from "@/hooks/use-leads";
 import { formatNPR } from "@/lib/leads-format";
+import { AccountChips } from "./payment-fields";
 
 /**
- * Row buttons for one payment: Confirm (pending -> successful), Void (needs a
- * reason) and Create receipt (a successful payment whose receipt was cancelled).
- * Payments are never edited: a wrong one is voided and the right one recorded again.
+ * Row buttons for one payment: Confirm (pending -> successful), Change account
+ * and Void (both need a reason) and Create receipt (a successful payment whose
+ * receipt was cancelled). The amount is never edited: a wrong one is voided and
+ * the right one recorded again.
  */
 export function PaymentActions({
   leadId,
@@ -17,6 +20,8 @@ export function PaymentActions({
   status,
   amount,
   receiptNumber,
+  accountId,
+  accountName,
 }: {
   leadId: number;
   enrollmentId: number;
@@ -25,14 +30,17 @@ export function PaymentActions({
   amount: number;
   /** null: no active receipt. Left out: not known, so the button stays hidden. */
   receiptNumber?: string | null;
+  accountId?: number | null;
+  accountName?: string;
 }) {
   const [voidOpen, setVoidOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [newAccount, setNewAccount] = useState<number | null>(null);
   const mutation = usePaymentAction();
+  const changeAccount = useChangePaymentAccount();
   const ids = { leadId, enrollmentId, id: paymentId };
   const canVoid = status === "pending" || status === "successful";
   const needsReceipt = status === "successful" && receiptNumber === null;
-
-  if (status !== "pending" && !canVoid) return null;
 
   return (
     <>
@@ -60,6 +68,18 @@ export function PaymentActions({
           <FileText />
         </Button>
       )}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground size-8"
+        title="Change account"
+        onClick={() => {
+          setNewAccount(null);
+          setAccountOpen(true);
+        }}
+      >
+        <ArrowLeftRight />
+      </Button>
       {canVoid && (
         <Button
           variant="ghost"
@@ -83,6 +103,27 @@ export function PaymentActions({
           mutation.mutate({ ...ids, action: "void", reason }, { onSuccess: () => setVoidOpen(false) })
         }
       />
+      <ReasonDialog
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        title="Change account"
+        description={`${formatNPR(amount)}${accountName ? ` · now in ${accountName}` : ""}`}
+        confirmLabel="Change account"
+        pending={changeAccount.isPending}
+        confirmDisabled={newAccount == null}
+        onConfirm={(reason) =>
+          newAccount != null &&
+          changeAccount.mutate(
+            { ...ids, account: newAccount, reason },
+            { onSuccess: () => setAccountOpen(false) },
+          )
+        }
+      >
+        <div className="grid gap-2">
+          <Label>New account</Label>
+          <AccountChips value={newAccount} onChange={setNewAccount} exclude={accountId} remember={false} />
+        </div>
+      </ReasonDialog>
     </>
   );
 }

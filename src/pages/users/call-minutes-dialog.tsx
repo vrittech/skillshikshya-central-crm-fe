@@ -48,7 +48,7 @@ export function AddMinutesDialog({
 
   const needsPick = user == null;
   const debounced = useDebouncedValue(search, 300);
-  const usersQ = useUsers(1, 20, needsPick && open ? debounced : "", undefined, true);
+  const usersQ = useUsers(1, 20, needsPick && open ? debounced : "", true);
   const people = usersQ.data?.results ?? [];
 
   const target = user ?? picked;

@@ -26,6 +26,7 @@ import { useAuth } from "@/context/auth";
 import { useAddVoiceNote, useDeleteVoiceNote } from "@/hooks/use-voice-notes";
 import { peaksFromBlob } from "@/lib/audio-waveform";
 import { formatClock, formatDateTime } from "@/lib/leads-format";
+import { leadsService } from "@/services/leads.service";
 import { voiceNotesService } from "@/services/voice-notes.service";
 import type { ApiVoiceNote } from "@/types/leads-api";
 
@@ -102,6 +103,23 @@ export function RecordVoiceNoteDialog({
 
 /** Loads the recording on first play; recordings are private, so they come through the CRM. */
 export function VoiceNotePlayer({ leadId, id, seconds }: { leadId: number; id: number; seconds?: number | null }) {
+  return <RecordingPlayer load={() => voiceNotesService.audio(leadId, id)} seconds={seconds} />;
+}
+
+/** A logged call's recording. */
+export function CallRecordingPlayer({
+  leadId,
+  callId,
+  seconds,
+}: {
+  leadId: number;
+  callId: number;
+  seconds?: number | null;
+}) {
+  return <RecordingPlayer load={() => leadsService.callRecordingAudio(leadId, callId)} seconds={seconds} />;
+}
+
+function RecordingPlayer({ load: fetchAudio, seconds }: { load: () => Promise<Blob>; seconds?: number | null }) {
   const [loaded, setLoaded] = useState<{ url: string; peaks: number[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -117,7 +135,7 @@ export function VoiceNotePlayer({ leadId, id, seconds }: { leadId: number; id: n
     setLoading(true);
     setFailed(false);
     try {
-      const blob = await voiceNotesService.audio(leadId, id);
+      const blob = await fetchAudio();
       const peaks = await peaksFromBlob(blob);
       setLoaded({ url: URL.createObjectURL(blob), peaks });
     } catch {

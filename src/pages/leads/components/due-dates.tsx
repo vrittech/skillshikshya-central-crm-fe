@@ -274,7 +274,7 @@ export function ChangeDueDatesDialog({
       open={open}
       onClose={onClose}
       title="Change due dates"
-      description={`Agreed amount: ${formatNPR(total)}`}
+      description={`Total: ${formatNPR(total)}`}
       confirmLabel="Save"
       pending={setDueDates.isPending}
       confirmDisabled={!partsAreValid(parts, total)}

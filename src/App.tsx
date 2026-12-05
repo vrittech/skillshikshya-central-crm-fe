@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "@/components/layout/app-layout";
 import { RequireCaps } from "@/components/no-access";
-import { BranchScopeProvider } from "@/context/branch-scope";
 import { RoleProvider } from "@/context/role";
 import { WorkspaceProvider } from "@/context/workspace";
 import AgentsPage from "@/pages/agents";
@@ -11,7 +10,6 @@ import OnlineCounselingPage from "@/pages/online-counseling";
 import EnquiriesReportPage from "@/pages/enquiries";
 import BatchesPage from "@/pages/batches";
 import BatchDetailPage from "@/pages/batches/batch-detail";
-import BranchesPage from "@/pages/branches";
 import CallMinutesPage from "@/pages/call-minutes";
 import NotFoundPage from "@/pages/not-found";
 import CoursesPage from "@/pages/courses";
@@ -40,7 +38,6 @@ export default function App() {
   return (
     <RoleProvider>
       <WorkspaceProvider>
-      <BranchScopeProvider>
         <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -57,7 +54,6 @@ export default function App() {
 
           {/* Institute modules (live backend) */}
           <Route path="/students" element={<RequireCaps caps="students.view"><StudentsPage /></RequireCaps>} />
-          <Route path="/branches" element={<RequireCaps caps="branches.view"><BranchesPage /></RequireCaps>} />
 
           {/* Planned lead-ops modules — navigation ready, pages pending */}
           <Route path="/follow-ups" element={<RequireCaps caps="followups.view"><FollowUpsPage /></RequireCaps>} />
@@ -91,7 +87,6 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
-      </BranchScopeProvider>
       </WorkspaceProvider>
     </RoleProvider>
   );

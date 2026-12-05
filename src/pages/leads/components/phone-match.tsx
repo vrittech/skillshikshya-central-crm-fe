@@ -9,7 +9,7 @@ import type { ApiPhoneMatch } from "@/types/leads-api";
 import { StagePill } from "./enquiries-panel";
 
 /**
- * Leads that already have the typed phone number, from any branch.
+ * Leads that already have the typed phone number.
  * On a new lead: add the picked courses as enquiries to one of them, or
  * save a new lead anyway.
  */
@@ -66,7 +66,7 @@ export function PhoneMatchBox({
               <span className="text-muted-foreground font-mono text-xs">{m.reference_number}</span>
             </p>
             <p className="text-muted-foreground text-xs">
-              {[m.phone, m.secondary_phone, m.branch_name, m.counselor_name, m.status_name]
+              {[m.phone, m.secondary_phone, m.counselor_name, m.status_name]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

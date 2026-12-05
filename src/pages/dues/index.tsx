@@ -16,7 +16,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useBranchScope } from "@/context/branch-scope";
 import { useDueInMonth, useWhoOwes } from "@/hooks/use-reports";
 import { daysText } from "@/lib/due-dates";
 import { formatDate, formatNPR } from "@/lib/leads-format";
@@ -233,7 +232,7 @@ function OwedGroups({
   );
 }
 
-function WhoOwes({ branchId }: { branchId?: number }) {
+function WhoOwes() {
   const [lateOnly, setLateOnly] = useState(false);
   const [pausedOnly, setPausedOnly] = useState(false);
   const [view, setView] = useState<OwedView>("students");
@@ -241,7 +240,6 @@ function WhoOwes({ branchId }: { branchId?: number }) {
   // A group view adds up everyone; the student list can be narrowed to one group.
   const narrowed = view === "students" && filter;
   const { data, isLoading } = useWhoOwes({
-    branch_id: branchId,
     late_only: lateOnly || undefined,
     seat: pausedOnly ? "paused" : undefined,
     counselor: narrowed ? filter.counselor : undefined,
@@ -381,9 +379,9 @@ function WhoOwes({ branchId }: { branchId?: number }) {
 
 /* ------------------------------------------------------------ due in month */
 
-function DueInMonth({ branchId }: { branchId?: number }) {
+function DueInMonth() {
   const [month, setMonth] = useState(nextMonth());
-  const { data, isLoading } = useDueInMonth({ branch_id: branchId, month: month || undefined });
+  const { data, isLoading } = useDueInMonth({ month: month || undefined });
   const s = data?.summary;
   const rows = data?.results ?? [];
 
@@ -450,8 +448,6 @@ function DueInMonth({ branchId }: { branchId?: number }) {
 /* ------------------------------------------------------------ page */
 
 export default function DuesPage() {
-  const branchId = useBranchScope().branchId ?? undefined;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -466,10 +462,10 @@ export default function DuesPage() {
           <TabsTrigger value="due-in-month">Due by month</TabsTrigger>
         </TabsList>
         <TabsContent value="who-owes" className="mt-4">
-          <WhoOwes branchId={branchId} />
+          <WhoOwes />
         </TabsContent>
         <TabsContent value="due-in-month" className="mt-4">
-          <DueInMonth branchId={branchId} />
+          <DueInMonth />
         </TabsContent>
       </Tabs>
     </div>

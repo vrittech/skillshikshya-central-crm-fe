@@ -1,12 +1,12 @@
 import { Plus, TextAlignStart } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { BranchSwitcher } from "@/components/layout/branch-switcher";
+import { useLocation } from "react-router-dom";
 import { Logo } from "@/components/layout/logo";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
+import { QuickAddLeadDialog } from "@/pages/leads/components/quick-add-lead-dialog";
 
 function greeting(hour: number) {
   if (hour >= 5 && hour < 12) return "Good morning";
@@ -18,7 +18,9 @@ function greeting(hour: number) {
 export function AppHeader({ onMenuClick }: { onMenuClick: () => void }) {
   const { user } = useAuth();
   const { can } = useRole();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // The page the New lead dialog was opened on; leaving that page closes it.
+  const [quickAddOn, setQuickAddOn] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -47,11 +49,16 @@ export function AppHeader({ onMenuClick }: { onMenuClick: () => void }) {
           {" · "}
           {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
         </p>
-        <BranchSwitcher />
         {can("leads.create") && (
-          <Button className="hidden h-9 sm:inline-flex" onClick={() => navigate("/leads/new")}>
-            <Plus /> Add lead
-          </Button>
+          <>
+            <Button className="hidden h-9 sm:inline-flex" onClick={() => setQuickAddOn(pathname)}>
+              <Plus /> Add lead
+            </Button>
+            <QuickAddLeadDialog
+              open={quickAddOn === pathname}
+              onOpenChange={(open) => setQuickAddOn(open ? pathname : null)}
+            />
+          </>
         )}
         <NotificationBell />
       </div>

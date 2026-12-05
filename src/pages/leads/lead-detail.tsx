@@ -10,11 +10,16 @@ import {
   PencilLine,
   Phone,
   PhoneCall,
+  Skull,
+  Undo2,
   UserPlus,
+  UserRound,
+  Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { CopyText } from "@/components/copy-text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -44,27 +49,31 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCompleteFollowup } from "@/hooks/use-followups";
-import { useDeleteLead, useLead } from "@/hooks/use-leads";
+import { useBringBack, useDeleteLead, useLead } from "@/hooks/use-leads";
 import { EnquiriesPanel } from "@/pages/leads/components/enquiries-panel";
 import { EnrollmentsPanel, LeadPaymentsPanel } from "@/pages/leads/components/enrollments-panel";
 import {
   formatDate,
   formatDateTime,
+  formatDue,
   formatDuration,
   formatPhone,
   initialsOf,
   isOverdue,
   relativeToToday,
+  splitFollowUp,
 } from "@/lib/leads-format";
+import { CompleteFollowUpDialog } from "@/pages/follow-ups/complete-follow-up-dialog";
 import { telHref, whatsappHref } from "@/lib/phone";
+import { PARKED_LABEL } from "@/lib/lead-parked";
 import { cn } from "@/lib/utils";
 import type { Activity, LeadCustomData } from "@/types/leads";
 import { LeadTimeline } from "./components/lead-timeline";
+import { CallRecordingPlayer } from "./components/voice-notes";
 import { EditCallDialog } from "./components/edit-call-dialog";
 import { LeadActionDialogs, type LeadAction } from "./components/lead-action-dialogs";
-import { PriorityBadge, ScoreBar, StatusBadge } from "./components/lead-badges";
-import { CALL_OUTCOME_TONE } from "@/data/lead-lookups";
+import { OutcomeBadge, PriorityBadge, ScoreBar, StatusBadge } from "./components/lead-badges";
+import { LeadNotes } from "./components/lead-notes";
 
 /* --------------------------------------------- dynamic (JSONB) field render */
 
@@ -150,9 +159,11 @@ function copy(text: string, label: string) {
 }
 
 function CallHistory({
+  leadId,
   calls,
   onEdit,
 }: {
+  leadId: number;
   calls: Activity[];
   onEdit?: (c: Activity) => void;
 }) {
@@ -168,6 +179,7 @@ function CallHistory({
             <th className="py-2 pr-3 font-semibold">Direction</th>
             <th className="py-2 pr-3 font-semibold">Caller</th>
             <th className="py-2 pr-3 font-semibold">Duration</th>
+            <th className="py-2 pr-3 font-semibold">Recording</th>
             <th className="py-2 pr-3 font-semibold">Outcome</th>
             <th className="py-2 pr-3 font-semibold">Notes</th>
             <th className="py-2 pr-3 font-semibold">Next action</th>
@@ -182,18 +194,18 @@ function CallHistory({
               <td className="py-2.5 pr-3 whitespace-nowrap">{c.performedBy}</td>
               <td className="py-2.5 pr-3 whitespace-nowrap">{formatDuration(c.durationSeconds)}</td>
               <td className="py-2.5 pr-3">
-                {c.outcome ? (
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-xs font-medium capitalize",
-                      CALL_OUTCOME_TONE[c.outcome] ?? "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {c.outcome.replace(/_/g, " ")}
-                  </span>
+                {c.recording && c.apiCallId != null ? (
+                  <CallRecordingPlayer leadId={leadId} callId={c.apiCallId} seconds={c.recording.durationSeconds} />
+                ) : c.recordingUrl ? (
+                  <a href={c.recordingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                    Link
+                  </a>
                 ) : (
                   "—"
                 )}
+              </td>
+              <td className="py-2.5 pr-3">
+                {c.outcome ? <OutcomeBadge outcome={c.outcome} /> : "—"}
               </td>
               <td className="text-muted-foreground max-w-[18rem] py-2.5 pr-3">
                 {c.notes ? (
@@ -238,10 +250,11 @@ export default function LeadDetailPage() {
   const { can } = useRole();
   const { lead, isLoading, notFound } = useLead(id);
   const [action, setAction] = useState<LeadAction>(null);
+  const bringBack = useBringBack();
   const [editingCall, setEditingCall] = useState<Activity | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteLead = useDeleteLead();
-  const completeFollowup = useCompleteFollowup();
+  const [completing, setCompleting] = useState(false);
 
   if (isLoading) {
     return (
@@ -281,14 +294,17 @@ export default function LeadDetailPage() {
   // Tabs follow the user's view rights.
   const tabs = {
     overview: true,
-    enquiries: lead.apiId != null && can("enquiries.view"),
-    history: true,
-    calls: can("calls.view"),
+    // Enquiries and the calls made about them, on one tab.
+    enquiries: lead.apiId != null && (can("enquiries.view") || can("calls.view")),
+    activity: true,
     followups: can("followups.view"),
     enrollment: can("enrollment.view"),
     payments: can("payment.view"),
   };
-  const askedTab = searchParams.get("tab") as keyof typeof tabs | null;
+  // Old links: ?tab=history is now Activity, ?tab=calls is on Enquiries.
+  const OLD_TABS: Record<string, keyof typeof tabs> = { history: "activity", calls: "enquiries" };
+  const asked = searchParams.get("tab");
+  const askedTab = asked ? (OLD_TABS[asked] ?? (asked as keyof typeof tabs)) : null;
   const firstTab = askedTab && tabs[askedTab] ? askedTab : "overview";
 
   return (
@@ -302,18 +318,18 @@ export default function LeadDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="flex items-start gap-4">
             <span className="bg-brand-fixed-dim/25 text-brand-container flex size-16 shrink-0 items-center justify-center rounded-xl text-xl font-bold">
-              {initialsOf(lead.fullName)}
+              {lead.name ? initialsOf(lead.name) : <UserRound className="size-7" />}
             </span>
             <div className="space-y-2">
-              <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">{lead.fullName}</h1>
+              {/* No name: the heading is blank; the username shows below. */}
+              <h1 className={cn("text-2xl leading-8 font-semibold tracking-[-0.48px]", !lead.name && "sr-only")}>
+                {lead.name || lead.fullName}
+              </h1>
               <p className="text-muted-foreground text-sm">
-                {[
-                  lead.primaryPhone ? formatPhone(lead.primaryPhone) : null,
-                  lead.name && lead.username ? lead.username : null,
-                  primary?.courseName,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {lead.primaryPhone && formatPhone(lead.primaryPhone)}
+                {lead.primaryPhone && lead.username && " · "}
+                {lead.username && <CopyText text={lead.username} label="Username" className="align-bottom" />}
+                {primary?.courseName && (lead.primaryPhone || lead.username ? " · " : "") + primary.courseName}
                 {lead.assignedTo && (
                   <>
                     {" "}
@@ -330,6 +346,19 @@ export default function LeadDetailPage() {
                 {lead.visitedOffice && (
                   <Badge variant="brand">
                     <Building2 /> Visited office
+                  </Badge>
+                )}
+                {lead.deadAt && (
+                  <Badge variant="destructive" title={[lead.deadByName, formatDateTime(lead.deadAt)].filter(Boolean).join(" · ")}>
+                    <Skull /> Dead lead · {lead.deadReason}
+                  </Badge>
+                )}
+                {lead.parkedAs && !lead.deadAt && (
+                  <Badge
+                    variant="warning"
+                    title={[lead.parkedByName, lead.parkedAt && formatDateTime(lead.parkedAt)].filter(Boolean).join(" · ")}
+                  >
+                    {PARKED_LABEL[lead.parkedAs]}
                   </Badge>
                 )}
                 <ScoreBar score={lead.score} />
@@ -371,6 +400,22 @@ export default function LeadDetailPage() {
                 <GraduationCap className="size-3.5" /> Already a student
               </Badge>
             )}
+            {lead.isConverted
+              ? can("payment.record") && (
+                  <Button variant="outline" onClick={() => setAction("payment")}>
+                    <Wallet /> Record payment
+                  </Button>
+                )
+              : (can("enrollment.create") || can("enrollment.manage")) && (
+                  <Button variant="outline" onClick={() => setAction("convert")}>
+                    <GraduationCap /> Convert to student
+                  </Button>
+                )}
+            {(lead.deadAt || lead.parkedAs) && can("leads.edit") && lead.apiId != null && (
+              <Button variant="outline" loading={bringBack.isPending} onClick={() => bringBack.mutate(lead.apiId as number)}>
+                <Undo2 /> Bring back
+              </Button>
+            )}
             {can("leads.edit") && (
               <Button variant="brand" onClick={() => navigate(`/leads/${lead.id}/edit`)}>
                 <PencilLine /> Edit
@@ -395,6 +440,11 @@ export default function LeadDetailPage() {
                     <UserPlus /> Assign
                   </DropdownMenuItem>
                 )}
+                {can("leads.edit") && !lead.isConverted && !lead.deadAt && (
+                  <DropdownMenuItem onSelect={() => setAction("mark_dead")}>
+                    <Skull /> Move to Dead leads
+                  </DropdownMenuItem>
+                )}
                 {lead.apiId != null && can("leads.delete") && (
                   <>
                     <DropdownMenuSeparator />
@@ -417,8 +467,7 @@ export default function LeadDetailPage() {
             {tabs.enquiries && (
               <TabsTrigger value="enquiries" className={TAB_ACTIVE}>Enquiries</TabsTrigger>
             )}
-            <TabsTrigger value="history" className={TAB_ACTIVE}>History</TabsTrigger>
-            {tabs.calls && <TabsTrigger value="calls" className={TAB_ACTIVE}>Calls</TabsTrigger>}
+            <TabsTrigger value="activity" className={TAB_ACTIVE}>Activity</TabsTrigger>
             {tabs.followups && (
               <TabsTrigger value="followups" className={TAB_ACTIVE}>Follow-ups</TabsTrigger>
             )}
@@ -539,23 +588,12 @@ export default function LeadDetailPage() {
                       >
                         {relativeToToday(nextFollowUp.dueAt)}
                       </p>
-                      <p className="text-muted-foreground text-xs">{formatDateTime(nextFollowUp.dueAt)}</p>
+                      <p className="text-muted-foreground text-xs">{formatDue(nextFollowUp.dueAt)}</p>
                       <p className="mt-1 text-sm">{nextFollowUp.purpose}</p>
                       {can("leads.log_activity") && (
                         <div className="mt-3 flex gap-1.5">
                           {can("followups.complete") && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={completeFollowup.isPending}
-                              onClick={() => {
-                                if (lead.apiId == null) return;
-                                completeFollowup.mutate({
-                                  leadApiId: lead.apiId,
-                                  followupId: Number(nextFollowUp.id.replace(/\D/g, "")),
-                                });
-                              }}
-                            >
+                            <Button size="sm" variant="outline" onClick={() => setCompleting(true)}>
                               Complete
                             </Button>
                           )}
@@ -571,40 +609,17 @@ export default function LeadDetailPage() {
                 </Section>
                 )}
 
-                <Section title="General notes">
-                  <p className="text-sm whitespace-pre-wrap">{lead.generalNotes || "No notes recorded."}</p>
+                <Section title="Notes">
+                  <LeadNotes lead={lead} heading={false} />
                 </Section>
               </div>
               </div>
             </TabsContent>
 
-            {/* History: everything about the person, newest first */}
-            <TabsContent value="history">
+            {/* Activity: everything about the person, newest first */}
+            <TabsContent value="activity" className="space-y-6">
               {lead.apiId != null && <LeadTimeline leadId={lead.apiId} />}
             </TabsContent>
-
-            {/* Calls */}
-            {tabs.calls && (
-            <TabsContent value="calls">
-              <Section
-                title="Call history"
-                action={
-                  can("leads.log_activity") && (
-                    <Button variant="outline" size="sm" onClick={() => setAction("log_call")}>
-                      <PhoneCall /> Log call
-                    </Button>
-                  )
-                }
-              >
-                <CallHistory
-                  calls={calls}
-                  onEdit={
-                    can("leads.log_activity") ? setEditingCall : undefined
-                  }
-                />
-              </Section>
-            </TabsContent>
-            )}
 
             {/* Follow-ups */}
             {tabs.followups && (
@@ -626,7 +641,7 @@ export default function LeadDetailPage() {
                       <div>
                         <p className="text-sm font-medium">{f.purpose}</p>
                         <p className="text-muted-foreground text-xs">
-                          {formatDateTime(f.dueAt)} · {f.assignedTo}
+                          {formatDue(f.dueAt)} · {f.assignedTo}
                         </p>
                       </div>
                       <span
@@ -650,8 +665,26 @@ export default function LeadDetailPage() {
 
             {/* Enquiries */}
             {tabs.enquiries && lead.apiId != null && (
-              <TabsContent value="enquiries">
-                <EnquiriesPanel leadId={lead.apiId} />
+              <TabsContent value="enquiries" className="space-y-8">
+                {can("enquiries.view") && <EnquiriesPanel leadId={lead.apiId} />}
+                {can("calls.view") && (
+                  <Section
+                    title="Calls"
+                    action={
+                      can("leads.log_activity") && (
+                        <Button variant="outline" size="sm" onClick={() => setAction("log_call")}>
+                          <PhoneCall /> Log call
+                        </Button>
+                      )
+                    }
+                  >
+                    <CallHistory
+                      leadId={lead.apiId}
+                      calls={calls}
+                      onEdit={can("leads.log_activity") ? setEditingCall : undefined}
+                    />
+                  </Section>
+                )}
               </TabsContent>
             )}
 
@@ -677,6 +710,24 @@ export default function LeadDetailPage() {
       </Card>
 
       <LeadActionDialogs action={action} lead={lead} onClose={() => setAction(null)} />
+      <CompleteFollowUpDialog
+        open={completing && nextFollowUp != null}
+        onClose={() => setCompleting(false)}
+        target={
+          lead.apiId != null && nextFollowUp
+            ? {
+                leadApiId: lead.apiId,
+                followupId: Number(nextFollowUp.id.replace(/\D/g, "")),
+                leadName: lead.fullName,
+                purpose: nextFollowUp.purpose,
+                time: splitFollowUp(nextFollowUp.dueAt).time,
+                isConverted: lead.isConverted,
+                statusId: lead.statusId,
+                courseId: lead.primaryCourseId,
+              }
+            : null
+        }
+      />
       {lead.apiId != null && (
         <EditCallDialog
           leadId={lead.apiId}

@@ -1,5 +1,4 @@
 import axios, { AxiosError, type AxiosRequestConfig } from "axios";
-import { withScopedBranch } from "@/lib/branch-scope";
 import { withWorkspace } from "@/lib/workspace-scope";
 
 // Auth uses httpOnly cookies set by the backend; the browser attaches them
@@ -11,8 +10,6 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-// An admin's branch pick narrows every list and report (see branch-scope.ts).
-api.interceptors.request.use(withScopedBranch);
 // Every request reads and writes the open workspace (see workspace-scope.ts).
 api.interceptors.request.use(withWorkspace);
 

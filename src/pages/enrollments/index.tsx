@@ -19,7 +19,7 @@ import { useEnrollments } from "@/hooks/use-billing";
 import { useAgentOptions } from "@/hooks/use-users";
 import { formatDate, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
-import { EnrollmentDialog } from "@/pages/leads/components/enrollment-dialogs";
+import { EnrollDialog } from "@/pages/leads/components/enroll-dialog";
 import type { ApiEnrollmentStatus, ApiSeatState } from "@/types/leads-api";
 
 const STATUS_TONE: Record<string, string> = {
@@ -164,7 +164,7 @@ export default function EnrollmentsPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Counselor</TableHead>
                 <TableHead>Enrolled</TableHead>
-                <TableHead className="text-right">Agreed</TableHead>
+                <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="text-right">Remaining</TableHead>
               </TableRow>
@@ -257,7 +257,7 @@ export default function EnrollmentsPage() {
         />
       </div>
 
-      <EnrollmentDialog
+      <EnrollDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         allowLeadPick

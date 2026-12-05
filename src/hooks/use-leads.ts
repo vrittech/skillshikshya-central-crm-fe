@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
+import { isOrigin } from "@/lib/lead-origin";
 import { phoneMatchOf } from "@/lib/phone-match";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
@@ -30,6 +31,7 @@ import type {
   ApiEnrollmentPayload,
   ApiEnrollmentStatus,
   ApiFollowup,
+  ApiLeadActivity,
   ApiLeadCall,
   ApiLeadDocument,
   ApiLeadPayload,
@@ -44,7 +46,7 @@ import type {
   PaymentListParams,
 } from "@/types/leads-api";
 import type { ApiInvoice } from "@/types/invoices";
-import type { Lead, LeadListItem } from "@/types/leads";
+import type { Lead, LeadListItem, LeadTab } from "@/types/leads";
 import type { LeadFilterState } from "@/pages/leads/components/lead-filters";
 
 const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
@@ -73,7 +75,7 @@ export function buildApiParams(
   if (f.dateFrom) p.from_date = f.dateFrom;
   if (f.dateTo) p.to_date = f.dateTo;
   if (f.enrollment !== "all") p.enrollment_status = f.enrollment;
-  if (f.phone !== "all") p.valid_phone = f.phone === "valid";
+  if (isOrigin(f.origin)) p.origin = f.origin;
   return p;
 }
 
@@ -87,24 +89,32 @@ export interface LeadsListResult {
 }
 
 /** Counts for the lead list cards, over every lead the user can see. */
-export function useLeadSummary(params: { branch_id?: number; valid_phone?: boolean } = {}, enabled = true) {
+export function useLeadSummary(enabled = true) {
   return useQuery({
-    queryKey: ["leads", "summary", params],
-    queryFn: () => leadsService.summary(params),
+    queryKey: ["leads", "summary"],
+    queryFn: () => leadsService.summary(),
     placeholderData: keepPreviousData,
     enabled,
   });
 }
 
-/** responded: false for the New tab, true for Responded, undefined for every lead. */
+/** The list filter for a lead tab (students are in none of them); no tab: every lead. */
+export function tabParams(tab?: LeadTab): Pick<LeadListParams, "responded" | "dead" | "parked"> {
+  if (tab === "dead") return { dead: true };
+  if (tab === "not_interested" || tab === "next_batch") return { parked: tab };
+  if (tab === "responded") return { responded: true };
+  if (tab === "new") return { responded: false };
+  return {};
+}
+
 export function useLeadsList(
   filters: LeadFilterState,
   page: number,
   pageSize: number,
   ordering = "-created_at",
-  responded?: boolean,
+  tab?: LeadTab,
 ): LeadsListResult {
-  const apiParams = { ...buildApiParams(filters, page, pageSize, ordering), responded };
+  const apiParams = { ...buildApiParams(filters, page, pageSize, ordering), ...tabParams(tab) };
 
   const query = useQuery({
     queryKey: ["leads", "list", apiParams],
@@ -121,12 +131,13 @@ export function useLeadsList(
 }
 
 /** How many leads a tab holds with these filters (for the tab label). */
-export function useLeadCount(filters: LeadFilterState, responded: boolean) {
-  const apiParams = { ...buildApiParams(filters, 1, 1, "-created_at"), responded };
+export function useLeadCount(filters: LeadFilterState, tab: LeadTab, enabled = true) {
+  const apiParams = { ...buildApiParams(filters, 1, 1, "-created_at"), ...tabParams(tab) };
   const query = useQuery({
     queryKey: ["leads", "list", apiParams],
     queryFn: () => leadsService.list(apiParams),
     placeholderData: keepPreviousData,
+    enabled,
   });
   return query.data?.count;
 }
@@ -211,7 +222,7 @@ export function useCreateLead() {
   });
 }
 
-/** Leads in any branch with the typed phone number (7 digits or more). */
+/** Leads with the typed phone number (7 digits or more). */
 export function usePhoneMatch(phone: string, exclude?: number) {
   const debounced = useDebouncedValue(phone.trim(), 400);
   const digits = debounced.replace(/\D/g, "");
@@ -356,8 +367,8 @@ export function useAssignLead() {
   return useMutation({
     mutationFn: ({ id, counselorId }: { id: number; counselorId: number | null }) =>
       leadsService.update(id, { assigned_counselor: counselorId }),
-    onSuccess: () => {
-      toast.success("Lead assigned");
+    onSuccess: (_data, { counselorId }) => {
+      toast.success(counselorId == null ? "Lead unassigned" : "Lead assigned");
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
     },
@@ -365,19 +376,80 @@ export function useAssignLead() {
   });
 }
 
-export function useAddCall(leadId?: number) {
+export function useAddCall(leadId?: number, done = "Call logged") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
     onSuccess: () => {
-      toast.success("Call logged");
+      toast.success(done);
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
+      void qc.invalidateQueries({ queryKey: ["calls"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
       void qc.invalidateQueries({ queryKey: ["call-minutes"] });
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not log call")),
+    onError: (e) => {
+      toast.error(apiErrorMessage(e, "Could not log call"));
+      // Someone else may have become the counselor: the next try asks again.
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
+/** Make the signed-in user the lead's counselor, before logging a call. */
+export function useAssignMe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => leadsService.assignMe(id),
+    onSuccess: () => {
+      toast.success("You're the counselor now");
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["leads"] });
+      void qc.invalidateQueries({ queryKey: ["followups"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not assign you")),
+  });
+}
+
+/** Save (or replace) a call's recording. Quiet on success: the caller says what was saved. */
+export function useUploadCallRecording(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ callId, file, durationSeconds }: { callId: number; file: File; durationSeconds?: number }) =>
+      leadsService.uploadCallRecording(leadId as number, callId, file, durationSeconds),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["calls"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not save the recording")),
+  });
+}
+
+export function useRemoveCallRecording(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (callId: number) => leadsService.removeCallRecording(leadId as number, callId),
+    onSuccess: () => {
+      toast.success("Recording removed");
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["calls"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not remove the recording")),
+  });
+}
+
+/** A note, WhatsApp chat or meeting on the lead's activity. */
+export function useAddActivity(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Partial<ApiLeadActivity>) => leadsService.addActivity(leadId as number, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not add the activity")),
   });
 }
 
@@ -558,6 +630,30 @@ export function useAddAdjustment(leadId?: number, enrollmentId?: number) {
 }
 
 /** Confirm a pending enrollment: the lead becomes a student and gets the fee invoice. */
+/** Keys an enrollment's confirm touches: it takes a seat and may record a payment. */
+const CONFIRM_KEYS = ["lead", "leads", "enrollments", "invoices", "students", "course-batches", "payments"];
+
+/** Add an enrollment and confirm it with the first payment, in one step. */
+export function useEnroll(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      payload,
+      firstPayment,
+      dueDates,
+    }: {
+      payload: ApiEnrollmentPayload;
+      firstPayment?: ApiFirstPayment;
+      dueDates?: ApiDuePart[];
+    }) => leadsService.enroll(leadId as number, payload, firstPayment, dueDates),
+    onSuccess: () => {
+      toast.success("Enrollment confirmed");
+      for (const key of CONFIRM_KEYS) void qc.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not confirm the enrollment")),
+  });
+}
+
 export function useConfirmEnrollment() {
   const qc = useQueryClient();
   return useMutation({
@@ -732,6 +828,23 @@ export function useAddPayment(leadId?: number, enrollmentId?: number) {
  * make a new receipt after the old one was cancelled.
  * Payments are never edited — a wrong one is voided and a new one recorded.
  */
+/** Move a payment to another account, with a reason (kept in the enrollment's history). */
+export function useChangePaymentAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { leadId: number; enrollmentId: number; id: number; account: number; reason: string }) =>
+      leadsService.changePaymentAccount(v.leadId, v.enrollmentId, v.id, v.account, v.reason),
+    onSuccess: () => {
+      toast.success("Account changed");
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["enrollments"] });
+      void qc.invalidateQueries({ queryKey: ["payments"] });
+      void qc.invalidateQueries({ queryKey: ["invoices"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not change the account")),
+  });
+}
+
 export function usePaymentAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -767,6 +880,34 @@ export function usePaymentAction() {
       void qc.invalidateQueries({ queryKey: ["invoices"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not update the payment")),
+  });
+}
+
+/** Move a lead to Dead leads with a reason, or bring it back to Responded. */
+export function useMarkDead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => leadsService.markDead(id, reason),
+    onSuccess: () => {
+      toast.success("Moved to Dead leads");
+      void qc.invalidateQueries({ queryKey: ["leads"] });
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["followups"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not move the lead to Dead leads")),
+  });
+}
+
+export function useBringBack() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => leadsService.bringBack(id),
+    onSuccess: () => {
+      toast.success("Back in Responded");
+      void qc.invalidateQueries({ queryKey: ["leads"] });
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not bring the lead back")),
   });
 }
 

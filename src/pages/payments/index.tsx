@@ -20,7 +20,8 @@ import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
-import type { ApiPaymentMethod, ApiPaymentStatus } from "@/types/leads-api";
+import { usePaymentAccounts } from "@/hooks/use-lead-config";
+import type { ApiPaymentStatus } from "@/types/leads-api";
 
 const STATUS_TONE: Record<string, string> = {
   successful: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
@@ -32,21 +33,13 @@ const STATUS_TONE: Record<string, string> = {
 
 const STATUSES: ApiPaymentStatus[] = ["pending", "successful", "failed", "refunded", "voided"];
 
-const METHODS: { value: ApiPaymentMethod; label: string }[] = [
-  { value: "cash", label: "Cash" },
-  { value: "esewa", label: "eSewa" },
-  { value: "khalti", label: "Khalti" },
-  { value: "bank_transfer", label: "Bank transfer" },
-  { value: "card", label: "Card" },
-  { value: "connectips", label: "ConnectIPS" },
-];
-
 export default function PaymentsPage() {
   const navigate = useNavigate();
   const { can } = useRole();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ApiPaymentStatus | "all">("all");
-  const [method, setMethod] = useState<ApiPaymentMethod | "all">("all");
+  const [account, setAccount] = useState("all");
+  const accountsQ = usePaymentAccounts();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [payOpen, setPayOpen] = useState(false);
@@ -57,7 +50,7 @@ export default function PaymentsPage() {
     pageSize,
     search,
     status: status === "all" ? undefined : status,
-    method: method === "all" ? undefined : method,
+    account: account === "all" ? undefined : Number(account),
   });
 
   return (
@@ -102,20 +95,20 @@ export default function PaymentsPage() {
           </SelectContent>
         </Select>
         <Select
-          value={method}
+          value={account}
           onValueChange={(v) => {
-            setMethod(v as ApiPaymentMethod | "all");
+            setAccount(v);
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="All methods" />
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="All accounts" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All methods</SelectItem>
-            {METHODS.map((m) => (
-              <SelectItem key={m.value} value={m.value}>
-                {m.label}
+            <SelectItem value="all">All accounts</SelectItem>
+            {(accountsQ.data?.results ?? []).map((a) => (
+              <SelectItem key={a.id} value={String(a.id)}>
+                {a.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -143,7 +136,7 @@ export default function PaymentsPage() {
                 <TableHead>Lead</TableHead>
                 <TableHead>Course</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Method</TableHead>
+                <TableHead>Account</TableHead>
                 <TableHead>Reference</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Received by</TableHead>
@@ -178,7 +171,7 @@ export default function PaymentsPage() {
                   <TableCell className="text-muted-foreground">{p.courseName || "—"}</TableCell>
                   <TableCell className="text-right tabular-nums font-medium">{formatNPR(p.amount)}</TableCell>
                   <TableCell>
-                    {METHODS.find((m) => m.value === p.method)?.label ?? p.method.replace(/_/g, " ")}
+                    {p.method.replace(/_/g, " ") || "—"}
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">{p.reference || "—"}</TableCell>
                   <TableCell>
@@ -204,6 +197,8 @@ export default function PaymentsPage() {
                             status={p.status}
                             amount={p.amount}
                             receiptNumber={p.receiptNumber}
+                            accountId={p.accountId}
+                            accountName={p.method}
                           />
                         </div>
                       )}

@@ -37,7 +37,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useBranchScope } from "@/context/branch-scope";
 import { useAgentDetail, useAgentSales } from "@/hooks/use-reports";
 import { formatDate, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
@@ -302,7 +301,7 @@ function AgentsTable({
                     {r.agent && !r.agent.is_active && <Badge variant="outline">Inactive</Badge>}
                   </div>
                   {r.agent && (
-                    <Sub>{[r.agent.designation, r.agent.branch_name].filter(Boolean).join(" · ") || r.agent.email}</Sub>
+                    <Sub>{r.agent.designation || r.agent.email}</Sub>
                   )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
@@ -402,7 +401,7 @@ function SalesList({ rows, showMoney, pending }: { rows: AgentSale[]; showMoney:
           <TableHead>Course</TableHead>
           <TableHead>{pending ? "Enrolled" : "Sold on"}</TableHead>
           <TableHead>Status</TableHead>
-          {showMoney && <TableHead className="text-right">Agreed</TableHead>}
+          {showMoney && <TableHead className="text-right">Total</TableHead>}
           {showMoney && !pending && <TableHead className="text-right">Paid</TableHead>}
           {showMoney && !pending && <TableHead className="text-right">Owed</TableHead>}
         </TableRow>
@@ -650,7 +649,7 @@ function AgentSheet({
           </SheetTitle>
           <SheetDescription>
             {current && a
-              ? [a.designation, a.branch_name, a.email, a.phone].filter(Boolean).join(" · ")
+              ? [a.designation, a.email, a.phone].filter(Boolean).join(" · ")
               : current
                 ? "Sales and leads with no counselor"
                 : " "}
@@ -675,7 +674,6 @@ function AgentSheet({
 /* ------------------------------------------------------------ page */
 
 export default function AgentsPage() {
-  const branchId = useBranchScope().branchId ?? undefined;
   const [period, setPeriod] = useState<Period>("this_month");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -683,8 +681,8 @@ export default function AgentsPage() {
   const [open, setOpen] = useState<number | "none" | null>(null);
 
   const params = useMemo<AgentReportParams>(
-    () => ({ ...periodRange(period, from, to), branch_id: branchId }),
-    [period, from, to, branchId],
+    () => periodRange(period, from, to),
+    [period, from, to],
   );
   const { data, isLoading } = useAgentSales(params);
   const t = data?.totals;

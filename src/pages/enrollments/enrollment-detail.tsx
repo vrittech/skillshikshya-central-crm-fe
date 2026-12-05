@@ -102,7 +102,6 @@ export default function EnrollmentDetailPage() {
           <Fact label="Sitting in">
             <SittingIn enrollment={e} />
           </Fact>
-          <Fact label="Branch">{e.branch_name ?? "—"}</Fact>
           <Fact label="Enrolled">{formatDate(e.enrollment_date ?? undefined)}</Fact>
         </div>
       </Card>

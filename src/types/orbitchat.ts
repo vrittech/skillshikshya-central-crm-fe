@@ -7,8 +7,6 @@ export interface OrbitChatSettings {
   ready: boolean;
   email: string;
   password_set: boolean;
-  /** Where new leads go (the website leads' branch until one is saved). */
-  branch: { id: number; name: string } | null;
   is_enabled: boolean;
   /** When the switch was turned on: older contacts are never imported. */
   sync_from: string | null;
@@ -25,7 +23,6 @@ export interface OrbitChatSettings {
 export interface OrbitChatSettingsForm {
   email: string;
   password: string;
-  branch_id: number | null;
 }
 
 export interface OrbitChatTestResult {

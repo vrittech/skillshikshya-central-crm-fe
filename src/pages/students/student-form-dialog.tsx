@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,9 +19,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/context/auth";
-import { useBranchScope } from "@/context/branch-scope";
-import { useBranches } from "@/hooks/use-branches";
 import { useCreateStudent } from "@/hooks/use-students";
 import type { ApiGender, ApiStudentPayload, ApiStudentStatus } from "@/types/leads-api";
 
@@ -44,12 +41,6 @@ const GENDERS: { value: ApiGender; label: string }[] = [
  * only when one of their enrollments is confirmed (Confirm on the enrollment card).
  */
 export function StudentFormDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user } = useAuth();
-  // Branch users' students always join their own branch; staff pick one.
-  const pickBranch = !!user?.is_staff;
-  const scoped = useBranchScope().branchId;
-  const branchesQ = useBranches(1, 100, "", open && pickBranch);
-  const branches = useMemo(() => branchesQ.data?.results ?? [], [branchesQ.data]);
   const create = useCreateStudent();
 
   const [form, setForm] = useState<ApiStudentPayload>({});
@@ -62,14 +53,13 @@ export function StudentFormDialog({ open, onClose }: { open: boolean; onClose: (
       email: null,
       gender: null,
       status: "active",
-      branch: scoped,
       source: null,
       assigned_counselor: null,
       lead: null,
       enrolled_at: null,
       notes: null,
     });
-  }, [open, scoped]);
+  }, [open]);
 
   const set = <K extends keyof ApiStudentPayload>(k: K, v: ApiStudentPayload[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -77,10 +67,6 @@ export function StudentFormDialog({ open, onClose }: { open: boolean; onClose: (
   function submit() {
     if (!form.full_name?.trim() || !form.phone?.trim()) {
       toast.error("Full name and phone are required.");
-      return;
-    }
-    if (pickBranch && form.branch == null) {
-      toast.error("Pick a branch.");
       return;
     }
     create.mutate(form, { onSuccess: () => onClose() });
@@ -121,28 +107,6 @@ export function StudentFormDialog({ open, onClose }: { open: boolean; onClose: (
               </SelectContent>
             </Select>
           </div>
-          {pickBranch && (
-          <div className="grid gap-2">
-            <Label required>Branch</Label>
-            <Select
-              value={form.branch != null ? String(form.branch) : undefined}
-              onValueChange={(v) => set("branch", Number(v))}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select branch" />
-              </SelectTrigger>
-              <SelectContent>
-                {branches
-                  .filter((b) => b.is_active)
-                  .map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </div>
-          )}
           <div className="grid gap-2">
             <Label>Status</Label>
             <Select value={form.status ?? "active"} onValueChange={(v) => set("status", v as ApiStudentStatus)}>

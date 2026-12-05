@@ -22,5 +22,5 @@ export function useLeadOptions(search: string, extraParams: Record<string, unkno
       })),
     [query.data],
   );
-  return { options, isLoading: query.isFetching };
+  return { options, leads: query.data?.results ?? [], isLoading: query.isFetching };
 }

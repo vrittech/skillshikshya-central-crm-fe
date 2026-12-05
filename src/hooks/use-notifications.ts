@@ -8,6 +8,8 @@ export function useNotifications(enabled = true) {
     queryFn: () => notificationsService.list({ ordering: "-created_at", page_size: 20 }),
     enabled,
     refetchInterval: 60_000,
+    // Keep checking in a background tab, so a missed follow-up still sounds.
+    refetchIntervalInBackground: true,
   });
 }
 

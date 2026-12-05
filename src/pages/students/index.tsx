@@ -140,7 +140,6 @@ export default function StudentsPage() {
               <TableHead>Student</TableHead>
               <TableHead>Student ID</TableHead>
               <TableHead>Phone</TableHead>
-              <TableHead>Branch</TableHead>
               <TableHead>Enrolled</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
@@ -149,14 +148,14 @@ export default function StudentsPage() {
             {isLoading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={5}>
                     <Skeleton className="h-6 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-12 text-center">
+                <TableCell colSpan={5} className="py-12 text-center">
                   <GraduationCap className="text-muted-foreground mx-auto size-6" />
                   <p className="mt-2 text-sm font-semibold">No students yet</p>
                 </TableCell>
@@ -177,7 +176,6 @@ export default function StudentsPage() {
                 </TableCell>
                 <TableCell className="font-mono text-sm">{s.student_id}</TableCell>
                 <TableCell className="text-muted-foreground text-sm">{s.phone}</TableCell>
-                <TableCell className="text-sm">{s.branch_name ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {s.enrolled_at ? formatDate(s.enrolled_at) : "—"}
                 </TableCell>

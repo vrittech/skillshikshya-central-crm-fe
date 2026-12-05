@@ -110,7 +110,7 @@ function EnquiryCard({
   const move = useMoveEnquiry(leadId);
   const next = nextStage(enquiry.stage);
   const isOpen = enquiry.stage != null && OPEN_STAGES.includes(enquiry.stage);
-  const meta = [enquiry.counselor_name, enquiry.source_name, enquiry.branch_name].filter(Boolean);
+  const meta = [enquiry.counselor_name, enquiry.source_name].filter(Boolean);
 
   return (
     <div className="rounded-xl border p-4">

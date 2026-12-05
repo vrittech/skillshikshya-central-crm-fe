@@ -1,5 +1,5 @@
 import { Lock, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -32,6 +32,7 @@ import {
   campaignHooks,
   institutionHooks,
   learningModeHooks,
+  paymentAccountHooks,
   priorityHooks,
   sourceHooks,
   statusHooks,
@@ -43,13 +44,18 @@ import {
   useLeadStatuses,
   useLeadTags,
   useLearningModes,
+  usePaymentAccounts,
 } from "@/hooks/use-lead-config";
 import { cn } from "@/lib/utils";
+import type { ApiLeadSource, ApiPaymentAccount } from "@/types/leads-api";
 import { EmailSettingsPanel } from "./email-settings";
 import { OrbitChatSettingsPanel } from "./orbitchat-settings";
+import { PaymentAccountDeleteDialog } from "./payment-account-delete-dialog";
+import { SourceDeleteDialog } from "./source-delete-dialog";
 import { OrganisationSettingsPanel } from "./organisation-settings";
 import { StorageSettingsPanel } from "./storage-settings";
 import { TidyCalSettingsPanel } from "./tidycal-settings";
+import { WorkspacesSettingsPanel } from "./workspaces-settings";
 
 type Section =
   | "sources"
@@ -59,10 +65,12 @@ type Section =
   | "tags"
   | "learning_modes"
   | "institutions"
+  | "payment_accounts"
   | "storage"
   | "email"
   | "tidycal"
   | "orbitchat"
+  | "workspaces"
   | "organisation";
 
 const SECTIONS: { key: Section; label: string }[] = [
@@ -73,10 +81,12 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: "tags", label: "Tags" },
   { key: "learning_modes", label: "Learning modes" },
   { key: "institutions", label: "Institutions" },
+  { key: "payment_accounts", label: "Payment accounts" },
   { key: "storage", label: "Cloud storage" },
   { key: "email", label: "Email" },
   { key: "tidycal", label: "TidyCal" },
   { key: "orbitchat", label: "Orbit chat" },
+  { key: "workspaces", label: "Workspaces" },
   { key: "organisation", label: "Organisation" },
 ];
 
@@ -181,6 +191,14 @@ const ENTITY: Partial<Record<Section, EntityConfig>> = {
     ],
     hooks: institutionHooks as never,
   },
+  payment_accounts: {
+    label: "Account",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "is_active", label: "Active", type: "bool", default: true },
+    ],
+    hooks: paymentAccountHooks as never,
+  },
 };
 
 interface Row {
@@ -209,13 +227,13 @@ function EditorDialog({
   const update = cfg?.hooks.useUpdate();
   const [values, setValues] = useState<Record<string, unknown>>({});
 
-  // Seed defaults / existing row when the dialog opens.
-  const seed = () => {
-    if (!cfg) return;
+  // Fill in the defaults, or the row being edited, each time the dialog opens.
+  useEffect(() => {
+    if (!open || !cfg) return;
     const v: Record<string, unknown> = {};
     for (const f of cfg.fields) v[f.key] = row ? (row[f.key] ?? f.default ?? "") : (f.default ?? "");
     setValues(v);
-  };
+  }, [open, cfg, row]);
 
   if (!cfg) return null;
 
@@ -239,8 +257,7 @@ function EditorDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) seed();
-        else onClose();
+        if (!o) onClose();
       }}
     >
       <DialogContent>
@@ -252,7 +269,13 @@ function EditorDialog({
         <div className="grid gap-4 py-2">
           {cfg.fields.map((f) => (
             <div key={f.key} className="grid gap-2">
-              <Label required={f.required}>{f.label}</Label>
+              <Label required={f.required}>
+                {f.label}
+                {/* Only a couple of these fields must be filled, so say which may be skipped. */}
+                {!f.required && f.type !== "bool" && (
+                  <span className="text-muted-foreground text-[11px] font-normal">Optional</span>
+                )}
+              </Label>
               {f.type === "bool" ? (
                 <Switch
                   checked={Boolean(values[f.key])}
@@ -380,6 +403,7 @@ export default function SettingsPage() {
   const tagsQ = useLeadTags();
   const learningModesQ = useLearningModes();
   const institutionsQ = useInstitutions();
+  const paymentAccountsQ = usePaymentAccounts();
 
   // Call every remove hook unconditionally (rules of hooks), then select one.
   const removeSource = sourceHooks.useRemove();
@@ -389,6 +413,7 @@ export default function SettingsPage() {
   const removeTag = tagHooks.useRemove();
   const removeLearningMode = learningModeHooks.useRemove();
   const removeInstitution = institutionHooks.useRemove();
+  const removePaymentAccount = paymentAccountHooks.useRemove();
   const REMOVE_BY_SECTION: Partial<Record<Section, typeof removeSource>> = {
     sources: removeSource,
     campaigns: removeCampaign,
@@ -397,6 +422,7 @@ export default function SettingsPage() {
     tags: removeTag,
     learning_modes: removeLearningMode,
     institutions: removeInstitution,
+    payment_accounts: removePaymentAccount,
   };
   const removeHook = REMOVE_BY_SECTION[section] ?? removeSource;
 
@@ -418,23 +444,26 @@ export default function SettingsPage() {
         return (learningModesQ.data?.results ?? []) as unknown as Row[];
       case "institutions":
         return (institutionsQ.data?.results ?? []) as unknown as Row[];
+      case "payment_accounts":
+        return (paymentAccountsQ.data?.results ?? []) as unknown as Row[];
       default:
         return [];
     }
   }
 
-  // Cloud storage, Email, TidyCal, Orbit chat and Organisation have their own panels, not the list + editor.
+  // Cloud storage, Email, TidyCal, Orbit chat, Workspaces and Organisation have their own panels, not the list + editor.
   const isSystem =
     section === "storage" ||
     section === "email" ||
     section === "tidycal" ||
     section === "orbitchat" ||
+    section === "workspaces" ||
     section === "organisation";
   const { user } = useAuth();
   const canManageIntegrations = !!user?.is_staff;
-  // Cloud storage and Organisation are shared; every other section is the open workspace's own.
+  // Cloud storage, Workspaces and Organisation are shared; every other section is the open workspace's own.
   const { workspace, workspaces } = useWorkspace();
-  const shared = section === "storage" || section === "organisation";
+  const shared = section === "storage" || section === "workspaces" || section === "organisation";
 
   return (
     <div className="space-y-6">
@@ -448,7 +477,7 @@ export default function SettingsPage() {
           </div>
           <p className="font-general-sans mt-1 leading-5 text-[#4a5565]">
             Configure the CRM vocabulary — sources, campaigns, statuses, priorities, tags,
-            learning modes, and institutions.
+            learning modes, institutions and payment accounts.
           </p>
         </div>
       </div>
@@ -480,6 +509,8 @@ export default function SettingsPage() {
               <StorageSettingsPanel />
             ) : section === "organisation" ? (
               <OrganisationSettingsPanel />
+            ) : section === "workspaces" ? (
+              <WorkspacesSettingsPanel />
             ) : section === "tidycal" ? (
               <TidyCalSettingsPanel />
             ) : section === "orbitchat" ? (
@@ -550,7 +581,24 @@ export default function SettingsPage() {
         />
       )}
 
-      <AlertDialog open={deleting != null} onOpenChange={(o) => !o && setDeleting(null)}>
+      {/* Lead sources can be held by leads, so deleting one offers to move them first. */}
+      <SourceDeleteDialog
+        source={section === "sources" && deleting ? (deleting as unknown as ApiLeadSource) : null}
+        sources={(sourcesQ.data?.results ?? []) as ApiLeadSource[]}
+        onClose={() => setDeleting(null)}
+      />
+
+      {/* A payment account can be held by payments, so deleting one moves them first. */}
+      <PaymentAccountDeleteDialog
+        account={section === "payment_accounts" && deleting ? (deleting as unknown as ApiPaymentAccount) : null}
+        accounts={(paymentAccountsQ.data?.results ?? []) as ApiPaymentAccount[]}
+        onClose={() => setDeleting(null)}
+      />
+
+      <AlertDialog
+        open={deleting != null && section !== "sources" && section !== "payment_accounts"}
+        onOpenChange={(o) => !o && setDeleting(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete "{deleting?.name}"?</AlertDialogTitle>

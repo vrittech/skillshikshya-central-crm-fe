@@ -29,13 +29,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -48,8 +41,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/auth";
-import { useBranchScope } from "@/context/branch-scope";
-import { useBranches } from "@/hooks/use-branches";
 import {
   useAddTeamsAccounts,
   useRestoreTeamsAccount,
@@ -134,21 +125,13 @@ function parseEmails(text: string) {
 }
 
 function AddAccountsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user } = useAuth();
-  const isStaff = !!user && (user.is_staff || user.is_superuser);
   const [text, setText] = useState("");
-  const scoped = useBranchScope().branchId;
-  const [branch, setBranch] = useState("shared");
-  const branches = useBranches(1, 100, "", open && isStaff);
   const add = useAddTeamsAccounts();
   const { valid, invalid } = parseEmails(text);
 
   useEffect(() => {
-    if (open) {
-      setText("");
-      setBranch(scoped != null ? String(scoped) : "shared");
-    }
-  }, [open, scoped]);
+    if (open) setText("");
+  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -176,24 +159,6 @@ function AddAccountsDialog({ open, onClose }: { open: boolean; onClose: () => vo
               )}
             </p>
           </div>
-          {isStaff && (
-            <div className="grid gap-2">
-              <Label htmlFor="teams-branch">Branch</Label>
-              <Select value={branch} onValueChange={setBranch}>
-                <SelectTrigger id="teams-branch" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="shared">All branches</SelectItem>
-                  {(branches.data?.results ?? []).map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -203,10 +168,7 @@ function AddAccountsDialog({ open, onClose }: { open: boolean; onClose: () => vo
             variant="brand"
             disabled={valid.length === 0 || invalid.length > 0 || add.isPending}
             onClick={() =>
-              add.mutate(
-                { emails: valid, branch: branch === "shared" ? null : Number(branch) },
-                { onSuccess: onClose },
-              )
+              add.mutate({ emails: valid }, { onSuccess: onClose })
             }
           >
             Add
@@ -220,7 +182,6 @@ function AddAccountsDialog({ open, onClose }: { open: boolean; onClose: () => vo
 function StudentCell({ row }: { row: ApiTeamsAccount }) {
   const l = row.licence;
   if (!l) return <span className="text-muted-foreground">—</span>;
-  if (l.other_branch) return <span className="text-muted-foreground">Another branch</span>;
   return (
     <>
       <Link to={`/leads/${l.lead}`} className="font-semibold hover:underline">
@@ -287,7 +248,7 @@ function AccountsTable({
         {!loading &&
           rows.map((r) => {
             const l = r.licence;
-            const mine = l && !l.other_branch;
+            const mine = l != null;
             const actions = [
               mine && canGive && { key: "send", label: "Send details", icon: Mail, run: () => onSend(r) },
               mine && canFree && { key: "back", label: "Take back", icon: Undo2, run: () => onTakeBack(r) },
@@ -311,7 +272,6 @@ function AccountsTable({
               <TableRow key={r.id} className={cn(r.state === "retired" && "opacity-60")}>
                 <TableCell className="pl-6">
                   <p className="font-mono text-sm">{r.email}</p>
-                  <p className="text-muted-foreground text-xs">{r.branch_name ?? "All branches"}</p>
                 </TableCell>
                 <TableCell>
                   <TeamsStateBadge state={r.state} label={r.state_label} reason={r.reason} />
@@ -374,15 +334,14 @@ function AccountsTable({
   );
 }
 
-function TakenBackTable({ search, branchId }: { search: string; branchId?: number }) {
+function TakenBackTable({ search }: { search: string }) {
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [search, branchId]);
+  useEffect(() => setPage(1), [search]);
   const { data, isLoading } = useTeamsLicences({
     page,
     page_size: PAGE_SIZE,
     search: search || undefined,
     open: false,
-    branch_id: branchId,
   });
   const rows = data?.results ?? [];
   const count = data?.count ?? 0;
@@ -485,11 +444,9 @@ export default function TeamsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const branchId = useBranchScope().branchId ?? undefined;
-  const summary = useTeamsSummary({ branch_id: branchId });
+  const summary = useTeamsSummary();
   const accounts = useTeamsAccounts(
     {
-      branch_id: branchId,
       search: debounced || undefined,
       state: tab === "all" || tab === "taken_back" ? undefined : tab,
     },
@@ -581,7 +538,7 @@ export default function TeamsPage() {
 
       <div className="bg-card overflow-hidden rounded-lg border">
         {tab === "taken_back" ? (
-          <TakenBackTable search={debounced} branchId={branchId} />
+          <TakenBackTable search={debounced} />
         ) : (
           <AccountsTable
             rows={rows}

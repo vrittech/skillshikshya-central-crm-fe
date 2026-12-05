@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ORIGIN_OPTIONS } from "@/lib/lead-origin";
 import { cn } from "@/lib/utils";
 
 export interface LeadFilterState {
@@ -17,6 +18,8 @@ export interface LeadFilterState {
   course: string;
   assignedTo: string;
   priority: string;
+  /** Where the lead came from ("all" = anywhere) — maps to `?origin=`. */
+  origin: string;
   /** Enrollment status ("all" = any) — maps to `?enrollment_status=`. */
   enrollment: string;
   overdueOnly: boolean;
@@ -26,8 +29,6 @@ export interface LeadFilterState {
   dateFrom: string;
   /** Created on or before, `YYYY-MM-DD` ("" = unset) — maps to `?to_date=`. */
   dateTo: string;
-  /** Valid Nepal mobile numbers only (the default), the others, or all — `?valid_phone=`. */
-  phone: "valid" | "invalid" | "all";
 }
 
 export const DEFAULT_FILTERS: LeadFilterState = {
@@ -37,18 +38,13 @@ export const DEFAULT_FILTERS: LeadFilterState = {
   course: "all",
   assignedTo: "all",
   priority: "all",
+  origin: "all",
   enrollment: "all",
   overdueOnly: false,
   createdDate: "",
   dateFrom: "",
   dateTo: "",
-  phone: "valid",
 };
-
-const PHONE_OPTIONS: FilterOption[] = [
-  { value: "valid", label: "Valid numbers" },
-  { value: "invalid", label: "Invalid numbers" },
-];
 
 export interface FilterOption {
   value: string;
@@ -63,22 +59,17 @@ export interface LeadFilterOptions {
   priorities: FilterOption[];
 }
 
+// Students (a confirmed enrollment) are on the Students page, not in the lead
+// tabs, so only the enrollments a lead can still have are offered.
 const ENROLLMENT_STATUSES: FilterOption[] = [
   { value: "pending", label: "Pending" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "active", label: "Active" },
-  { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
-  { value: "dropped_out", label: "Dropped out" },
-  { value: "transferred", label: "Transferred" },
 ];
 
 interface Props {
   value: LeadFilterState;
   onChange: (next: LeadFilterState) => void;
   options: LeadFilterOptions;
-  /** Show the phone filter (to find and fix invalid numbers). */
-  showPhone?: boolean;
 }
 
 /** How many filters (search aside) differ from the defaults. */
@@ -196,7 +187,7 @@ function FilterToggle({
  * Search and the date filters on top, every other filter below. Both rows
  * wrap onto more lines, so nothing scrolls sideways.
  */
-export function LeadFilters({ value, onChange, options, showPhone }: Props) {
+export function LeadFilters({ value, onChange, options }: Props) {
   const set = <K extends keyof LeadFilterState>(key: K, v: LeadFilterState[K]) =>
     onChange({ ...value, [key]: v });
   const activeCount = activeFilterCount(value);
@@ -221,6 +212,7 @@ export function LeadFilters({ value, onChange, options, showPhone }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Status" value={value.status} onChange={(v) => set("status", v)} allLabel="All statuses" options={options.statuses} />
         <FilterSelect label="Enrollment" value={value.enrollment} onChange={(v) => set("enrollment", v)} allLabel="All enrollments" options={ENROLLMENT_STATUSES} />
+        <FilterSelect label="Origin" value={value.origin} onChange={(v) => set("origin", v)} allLabel="All origins" options={ORIGIN_OPTIONS} />
         <FilterSelect label="Source" value={value.source} onChange={(v) => set("source", v)} allLabel="All sources" options={options.sources} />
         <FilterSelect label="Course" value={value.course} onChange={(v) => set("course", v)} allLabel="All courses" options={options.courses} />
         <FilterSelect
@@ -231,15 +223,6 @@ export function LeadFilters({ value, onChange, options, showPhone }: Props) {
           options={options.counselors}
         />
         <FilterSelect label="Priority" value={value.priority} onChange={(v) => set("priority", v)} allLabel="All priorities" options={options.priorities} />
-        {showPhone && (
-          <FilterSelect
-            label="Phone"
-            value={value.phone}
-            onChange={(v) => set("phone", v as LeadFilterState["phone"])}
-            allLabel="All numbers"
-            options={PHONE_OPTIONS}
-          />
-        )}
         <FilterToggle active={value.overdueOnly} onClick={() => set("overdueOnly", !value.overdueOnly)}>
           Overdue
         </FilterToggle>

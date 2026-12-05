@@ -18,7 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useBranchScope } from "@/context/branch-scope";
 import { useBatchProfit } from "@/hooks/use-reports";
 import { DateRange } from "@/components/date-range";
 import { formatDate, formatNPR } from "@/lib/leads-format";
@@ -101,18 +100,16 @@ function MoneyCell({
 }
 
 export default function BatchProfitPage() {
-  const branchId = useBranchScope().branchId ?? undefined;
   const [status, setStatus] = useState<Status | "all">("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const params = useMemo(
     () => ({
-      branch_id: branchId,
       status: status === "all" ? undefined : status,
       start_date: from || undefined,
       end_date: to || undefined,
     }),
-    [branchId, status, from, to],
+    [status, from, to],
   );
   const { data, isLoading } = useBatchProfit(params);
   const s = data?.summary;

@@ -1,5 +1,7 @@
 import { Bell } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +15,38 @@ import {
   useNotifications,
   useUnreadCount,
 } from "@/hooks/use-notifications";
+import { useAuth } from "@/context/auth";
+import { playChime, primeChime } from "@/lib/chime";
 import { cn } from "@/lib/utils";
+import type { ApiNotification } from "@/types";
+
+primeChime();
+
+/**
+ * Sound and a toast when a new missed follow-up alert arrives. The newest
+ * alert already announced is kept per user in this browser, so each one
+ * sounds once, even after a reload.
+ */
+function useMissedFollowUpAlert(items: ApiNotification[], onOpen: (n: ApiNotification) => void) {
+  const { user } = useAuth();
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    if (!user) return;
+    const key = `crm:missed-followup-alert:${user.id}`;
+    const seen = Number(localStorage.getItem(key) ?? 0);
+    const fresh = items.filter((n) => n.kind === "followup_missed" && !n.is_read && n.id > seen);
+    if (fresh.length === 0) return;
+    localStorage.setItem(key, String(Math.max(...fresh.map((n) => n.id))));
+    playChime();
+    const newest = fresh[0];
+    toast.warning(fresh.length > 1 ? `${fresh.length} missed follow-ups` : newest.title, {
+      description: newest.message,
+      duration: 15_000,
+      action: newest.link ? { label: "Open", onClick: () => openRef.current(newest) } : undefined,
+    });
+  }, [items, user]);
+}
 
 /** Compact "time ago" using the real clock (leads-format TODAY is frozen). */
 function timeAgo(iso: string): string {
@@ -27,6 +60,8 @@ function timeAgo(iso: string): string {
   return `${d}d ago`;
 }
 
+const EMPTY: ApiNotification[] = [];
+
 export function NotificationBell() {
   const navigate = useNavigate();
 
@@ -35,13 +70,15 @@ export function NotificationBell() {
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
-  const items = listQ.data?.results ?? [];
+  const items = listQ.data?.results;
   const unread = countQ.data ?? 0;
 
   function open(id: number, link: string | null, isRead: boolean) {
     if (!isRead) markRead.mutate(id);
     if (link) navigate(link);
   }
+
+  useMissedFollowUpAlert(items ?? EMPTY, (n) => open(n.id, n.link, n.is_read));
 
   return (
     <DropdownMenu>
@@ -81,12 +118,12 @@ export function NotificationBell() {
               Loading…
             </p>
           )}
-          {!listQ.isLoading && items.length === 0 && (
+          {!listQ.isLoading && (items ?? EMPTY).length === 0 && (
             <p className="text-muted-foreground p-6 text-center text-sm">
               You're all caught up.
             </p>
           )}
-          {items.map((n) => (
+          {(items ?? EMPTY).map((n) => (
             <button
               key={n.id}
               type="button"

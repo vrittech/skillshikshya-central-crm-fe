@@ -14,7 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useBranchScope } from "@/context/branch-scope";
 import {
   useConversionReport,
   useCounselorPerformance,
@@ -79,15 +78,13 @@ export default function ReportsPage() {
 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const branchId = useBranchScope().branchId ?? undefined;
 
   const params = useMemo<ReportBaseParams>(
     () => ({
       start_date: startDate || undefined,
       end_date: endDate || undefined,
-      branch_id: branchId,
     }),
-    [startDate, endDate, branchId],
+    [startDate, endDate],
   );
 
   const overview = useReportsOverview(params);
@@ -260,7 +257,7 @@ export default function ReportsPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Revenue by method</CardTitle>
+                <CardTitle className="text-base">Revenue by account</CardTitle>
                 <CardDescription>Successful payments</CardDescription>
               </CardHeader>
               <CardContent>
@@ -271,7 +268,7 @@ export default function ReportsPage() {
                     format={npr}
                     rows={meterRows(
                       revenue.data.by_payment_method.map((m) => ({
-                        label: label(m.payment_method),
+                        label: m.account_name,
                         value: Number(m.amount),
                       })),
                     )}
@@ -282,30 +279,6 @@ export default function ReportsPage() {
               </CardContent>
             </Card>
           </div>
-
-          {/* Revenue by branch */}
-          {revenue.data?.by_branch.length ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Revenue by branch</CardTitle>
-                <CardDescription>
-                  {revenue.data.summary.successful_payments} successful payments · collected{" "}
-                  {formatNPR(Number(revenue.data.summary.total_collected))}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <MeterList
-                  format={npr}
-                  rows={meterRows(
-                    revenue.data.by_branch.map((b) => ({
-                      label: b.branch__name ?? "No branch",
-                      value: Number(b.amount),
-                    })),
-                  )}
-                />
-              </CardContent>
-            </Card>
-          ) : null}
 
           {/* Enrollments */}
           <div className="grid gap-4 lg:grid-cols-3">

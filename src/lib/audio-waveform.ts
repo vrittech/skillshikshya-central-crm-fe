@@ -41,6 +41,29 @@ export function normalise(values: number[]): number[] {
   return values.map((v) => Math.min(1, v / max));
 }
 
+/** How long an audio file plays, in whole seconds; 0 if the browser can't tell. */
+export function fileSeconds(file: Blob): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    const done = (seconds: number) => {
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0);
+    };
+    const timer = window.setTimeout(() => done(0), 5000);
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => {
+      window.clearTimeout(timer);
+      done(audio.duration);
+    };
+    audio.onerror = () => {
+      window.clearTimeout(timer);
+      done(0);
+    };
+    audio.src = url;
+  });
+}
+
 /** Waveform of a saved recording; a flat line if the browser can't decode it. */
 export async function peaksFromBlob(blob: Blob, count = SAVED_PEAKS): Promise<number[]> {
   const ctx = audioContext();

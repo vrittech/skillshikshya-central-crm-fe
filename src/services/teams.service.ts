@@ -28,15 +28,14 @@ export const teamsService = {
     return data;
   },
 
-  async summary(params: { branch_id?: number } = {}) {
-    const { data } = await api.get<ApiTeamsSummary>("/teams-accounts/summary/", { params });
+  async summary() {
+    const { data } = await api.get<ApiTeamsSummary>("/teams-accounts/summary/");
     return data;
   },
 
-  async addAccounts(emails: string[], branch: number | null) {
+  async addAccounts(emails: string[]) {
     const { data } = await api.post<{ added: string[]; existing: string[] }>("/teams-accounts/", {
       emails,
-      branch,
     });
     return data;
   },

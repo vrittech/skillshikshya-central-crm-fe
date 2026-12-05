@@ -4,9 +4,10 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight, Minus } from "lucide-react"
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { DailyBarChart, MeterList, type DailyDatum, type MeterRow } from "@/components/charts";
+import { NewLeadsBanner } from "@/components/new-leads-banner";
+import { OriginBadge } from "@/components/origin-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBranchScope } from "@/context/branch-scope";
 import { useRole } from "@/context/role";
 import { useLeadSummary } from "@/hooks/use-leads";
 import {
@@ -16,8 +17,9 @@ import {
   useLeadsBySource,
   useRevenueReport,
 } from "@/hooks/use-reports";
-import { formatTime, initialsOf, relativeToToday } from "@/lib/leads-format";
+import { formatDueTime, initialsOf, relativeToToday } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
+import { OriginCards } from "@/pages/dashboard-origins";
 import { StatusBadge } from "@/pages/leads/components/lead-badges";
 import { globalListsService } from "@/services/global-lists.service";
 import { leadsService } from "@/services/leads.service";
@@ -164,20 +166,17 @@ export default function DashboardPage() {
   const seesMoney = can("reports.view");
   const seesReports = seesMoney && seesLeads;
 
-  const scope = useBranchScope();
-  const branchId = scope.branchId ?? undefined;
-
   const { days, range } = useMemo(() => {
     const now = new Date();
     const list: string[] = [];
     for (let d = 1; d <= now.getDate(); d++) list.push(isoDay(new Date(now.getFullYear(), now.getMonth(), d)));
-    const r: ReportBaseParams = { start_date: list[0], end_date: list[list.length - 1], branch_id: branchId };
+    const r: ReportBaseParams = { start_date: list[0], end_date: list[list.length - 1] };
     return { days: list, range: r };
-  }, [branchId]);
+  }, []);
 
   // Everyone: lead counts, today's follow-ups, newest leads.
-  const summary = useLeadSummary({ branch_id: branchId }, seesLeads);
-  const fuParams = { open: true, branch_id: branchId };
+  const summary = useLeadSummary(seesLeads);
+  const fuParams = { open: true };
   const fuCounts = useQuery({
     queryKey: ["followups", "summary", fuParams],
     queryFn: () => globalListsService.followupsSummary(fuParams),
@@ -192,8 +191,8 @@ export default function DashboardPage() {
     enabled: seesFollowups,
   });
   const recent = useQuery({
-    queryKey: ["leads", "recent", branchId ?? null],
-    queryFn: () => leadsService.list({ page: 1, page_size: 6, ordering: "-created_at", branch_id: branchId }),
+    queryKey: ["leads", "recent"],
+    queryFn: () => leadsService.list({ page: 1, page_size: 6, ordering: "-created_at" }),
     placeholderData: keepPreviousData,
     enabled: seesLeads,
   });
@@ -241,7 +240,7 @@ export default function DashboardPage() {
     .filter((r) => r.leads_assigned > 0 || r.converted > 0 || Number(r.revenue_collected) > 0)
     .slice(0, 6);
 
-  const kpiCount = (seesLeads ? 3 : 0) + (seesFollowups ? 1 : 0) + (seesMoney ? 1 : 0);
+  const kpiCount = (seesLeads ? 2 : 0) + (seesFollowups ? 1 : 0) + (seesMoney ? 1 : 0);
   const fuRows = fuToday.data?.results ?? [];
   const leadRows = recent.data?.results ?? [];
   const overdue = fuCounts.data?.overdue ?? 0;
@@ -252,11 +251,10 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Dashboard</h1>
-          <p className="font-general-sans mt-1 leading-5 text-[#4a5565]">
-            {scope.branch ? scope.branch.name : "All branches"}
-          </p>
         </div>
       </div>
+
+      <NewLeadsBanner />
 
       {/* KPI row */}
       <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3", KPI_COLUMNS[kpiCount])}>
@@ -288,9 +286,6 @@ export default function DashboardPage() {
         )}
         {seesLeads && (
           <>
-            <Stat to="/enrollments" label="Pending enrollment" loading={summary.isLoading}>
-              {s?.pending_enrollment ?? 0}
-            </Stat>
             <Stat
               to="/students"
               label="Enrolled this month"
@@ -321,6 +316,9 @@ export default function DashboardPage() {
           </Stat>
         )}
       </div>
+
+      {/* Walk-in, online counseling and social leads, set apart */}
+      {seesLeads && <OriginCards byOrigin={s?.by_origin} loading={summary.isLoading} />}
 
       {/* Lead flow + conversion */}
       {seesReports && (
@@ -374,10 +372,13 @@ export default function DashboardPage() {
                     className="hover:bg-accent/60 -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors"
                   >
                     <span className="text-muted-foreground w-16 shrink-0 font-mono text-xs tabular-nums">
-                      {formatTime(f.scheduled_at)}
+                      {formatDueTime(f.scheduled_at)}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{f.lead_name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-sm font-medium">{f.lead_name}</span>
+                        <OriginBadge origin={f.lead_origin} sourceName={f.lead_source_name} />
+                      </span>
                       <span className="text-muted-foreground block truncate text-xs">
                         {f.enrollment_course_name ? `Payment · ${f.enrollment_course_name}` : f.purpose || "Follow-up"}
                       </span>
@@ -420,6 +421,7 @@ export default function DashboardPage() {
                           .join(" · ")}
                       </span>
                     </span>
+                    <OriginBadge origin={l.origin} sourceName={l.source_name} className="hidden sm:inline-flex" />
                     {l.status_name && <StatusBadge name={l.status_name} color={l.status_color} />}
                   </Link>
                 </li>

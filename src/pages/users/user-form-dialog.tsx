@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Combobox } from "@/components/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -14,13 +13,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { useBranches } from "@/hooks/use-branches";
 import { useGroups } from "@/hooks/use-groups";
 import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { useRegisterUser, useUpdateUser } from "@/hooks/use-users";
 import { useAuth } from "@/context/auth";
-import { useBranchScope } from "@/context/branch-scope";
-import { useWorkspace } from "@/context/workspace";
 import { useWorkspaceOptions } from "@/hooks/use-workspaces";
 import { cn } from "@/lib/utils";
 import type { RegisterPayload, User } from "@/types";
@@ -43,7 +39,6 @@ interface FormState {
   phone: string;
   designation: string;
   groups: string[]; // role (group) ids; a user can have several
-  branch: string; // single branch id as string, "" = unassigned
   workspaces: string[]; // workspace ids this user may open
   daily_call_target_min: string;
   monthly_enrollment_target: string;
@@ -69,7 +64,6 @@ const emptyForm: FormState = {
   phone: "",
   designation: "",
   groups: [],
-  branch: "",
   workspaces: [],
   daily_call_target_min: "",
   monthly_enrollment_target: "",
@@ -96,7 +90,6 @@ function toForm(user: User): FormState {
     phone: user.phone ?? "",
     designation: user.designation ?? "",
     groups: (user.groups ?? []).map(String),
-    branch: user.branch != null ? String(user.branch) : "",
     workspaces: (user.workspaces ?? []).map(String),
     daily_call_target_min:
       user.daily_call_target_min != null ? String(user.daily_call_target_min) : "",
@@ -133,48 +126,30 @@ export function UserFormDialog({
   // Only an administrator makes or removes administrators, and not themselves.
   const canSetAdmin = !!currentUser?.is_superuser;
   const isSelf = isEdit && user.id === currentUser?.id;
-  const scope = useBranchScope();
-  const { workspace } = useWorkspace();
   const [form, setForm] = useState<FormState>(emptyForm);
-  // Everyone but administrators works inside one branch. A staff user adding
-  // someone must pick it; others' new users join their own branch.
-  const needsBranch = isStaff && !form.is_admin;
-  const [branchSearch, setBranchSearch] = useState("");
-  const [branchLabel, setBranchLabel] = useState("");
   const groups = useGroups(open && isStaff);
   const workspacesQ = useWorkspaceOptions(open && isStaff);
   const workspaceOptions = (workspacesQ.data ?? []).map((w) => ({ value: String(w.id), label: w.name }));
+  const allWorkspaceIds = useMemo(() => (workspacesQ.data ?? []).map((w) => String(w.id)), [workspacesQ.data]);
   // Administrators open every workspace; everyone else needs at least one.
   const needsWorkspaces = isStaff && !form.is_admin && workspaceOptions.length > 1;
-  const branchesQ = useBranches(1, 100, branchSearch, open && isStaff);
   const register = useRegisterUser();
   const update = useUpdateUser();
   const busy = register.isPending || update.isPending;
 
-  const branchOptions = useMemo(
-    () => (branchesQ.data?.results ?? []).map((b) => ({ value: String(b.id), label: b.name })),
-    [branchesQ.data],
-  );
-
   useEffect(() => {
-    if (open) {
-      // A new login starts on the branch an admin is looking at.
-      const scoped = scope.branchId != null ? String(scope.branchId) : "";
-      // A new login starts in the workspace it was added from.
-      const here = workspace ? [String(workspace.id)] : [];
-      setForm(user ? toForm(user) : { ...emptyForm, branch: scoped, workspaces: here });
-      setBranchLabel(user ? (user.branch_name ?? "") : (scope.branch?.name ?? ""));
-      setBranchSearch("");
+    if (open) setForm(user ? toForm(user) : emptyForm);
+  }, [open, user]);
+
+  // A new login can open every workspace; an admin can untick one.
+  useEffect(() => {
+    if (open && !user && allWorkspaceIds.length > 0) {
+      setForm((f) => (f.workspaces.length > 0 ? f : { ...f, workspaces: allWorkspaceIds }));
     }
-  }, [open, user, scope.branchId, scope.branch, workspace]);
+  }, [open, user, allWorkspaceIds]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
-
-  const onPickBranch = (v: string) => {
-    set("branch", v);
-    setBranchLabel(branchOptions.find((o) => o.value === v)?.label ?? branchLabel);
-  };
 
   function buildCommon() {
     return {
@@ -201,10 +176,6 @@ export function UserFormDialog({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (needsBranch && !form.branch) {
-      toast.error("Pick a branch.");
-      return;
-    }
     if (needsWorkspaces && form.workspaces.length === 0) {
       toast.error("Pick a workspace.");
       return;
@@ -217,7 +188,6 @@ export function UserFormDialog({
         ? {
             groups: form.groups.map(Number),
             is_active: form.is_active,
-            branch: form.branch ? Number(form.branch) : null,
             ...workspaces,
             ...(canSetAdmin ? { is_admin: form.is_admin } : {}),
           }
@@ -240,7 +210,7 @@ export function UserFormDialog({
         email: form.email,
         ...buildCommon(),
         ...(isStaff
-          ? { branch: form.branch ? Number(form.branch) : null, groups: form.groups.map(Number), ...workspaces }
+          ? { groups: form.groups.map(Number), ...workspaces }
           : {}),
         ...(canSetAdmin ? { is_admin: form.is_admin } : {}),
       };
@@ -304,22 +274,6 @@ export function UserFormDialog({
                   placeholder="No role"
                   searchPlaceholder="Search roles…"
                   emptyText="No roles found."
-                />
-              </div>
-            )}
-            {isStaff && (
-              <div className="space-y-2">
-                <Label required={needsBranch}>Branch</Label>
-                <Combobox
-                  value={form.branch}
-                  onChange={onPickBranch}
-                  options={branchOptions}
-                  placeholder={needsBranch ? "Select branch" : "No branch"}
-                  searchPlaceholder="Search branches…"
-                  emptyText="No branches found."
-                  onSearchChange={setBranchSearch}
-                  loading={branchesQ.isFetching}
-                  selectedLabel={branchLabel}
                 />
               </div>
             )}

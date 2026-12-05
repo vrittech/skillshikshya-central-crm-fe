@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,39 +11,31 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CALL_OUTCOMES } from "@/data/lead-lookups";
-import { useUpdateCall } from "@/hooks/use-leads";
-import { toNepalIso } from "@/lib/leads-format";
+import { useAuth } from "@/context/auth";
+import { outcomeLabel } from "@/data/lead-lookups";
+import { useLeadStatuses } from "@/hooks/use-lead-config";
+import { useRemoveCallRecording, useUpdateCall, useUploadCallRecording } from "@/hooks/use-leads";
+import { followUpIso, splitFollowUp } from "@/lib/leads-format";
 import type { Activity } from "@/types/leads";
+import { FollowUpWhenFields, OutcomeSelect, RecordingField } from "./call-form-fields";
+import { type CallRecording, recordingUpload } from "./use-log-call";
+import { CallRecordingPlayer } from "./voice-notes";
 
 interface EditCallForm {
   outcome: string;
   notes: string;
-  recording: string;
-  nextFollowUp: string;
+  recordingLink: string;
+  recording: CallRecording;
+  nextDate: string;
+  nextTime: string;
   nextAction: string;
 }
 
-/** ISO → value for <input type="datetime-local"> (local time). */
-function isoToLocalInput(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 /**
- * Edit a logged call — outcome, notes, recording link, and next steps.
- * Backend: PATCH /api/leads/{id}/calls/{callId}/ (duration & caller are locked).
+ * Edit a logged call — outcome, notes, recording, and next steps.
+ * Backend: PATCH /api/leads/{id}/calls/{callId}/ (duration & caller are locked);
+ * the recording goes to /calls/{callId}/recording/.
  */
 export function EditCallDialog({
   leadId,
@@ -53,46 +46,77 @@ export function EditCallDialog({
   call: Activity | null;
   onClose: () => void;
 }) {
+  const { user } = useAuth();
   const updateCall = useUpdateCall(leadId);
+  const statusesQ = useLeadStatuses(call != null);
+  // The outcome's status, by name. An older call may have an outcome that is no status.
+  const statusOf = (outcome?: string) =>
+    outcome
+      ? statusesQ.data?.results.find((s) => s.name.trim().toLowerCase() === outcome.trim().toLowerCase())
+      : undefined;
+  const initialStatus = statusOf(call?.outcome);
+  const uploadRecording = useUploadCallRecording(leadId);
+  const removeRecording = useRemoveCallRecording(leadId);
   const [form, setForm] = useState<EditCallForm>({
     outcome: "",
     notes: "",
-    recording: "",
-    nextFollowUp: "",
+    recordingLink: "",
+    recording: null,
+    nextDate: "",
+    nextTime: "",
     nextAction: "",
   });
+  const [recordingGone, setRecordingGone] = useState(false);
+  const [recording, setRecording] = useState(false);
 
   // Re-seed the form whenever a different call is opened.
   useEffect(() => {
     if (call) {
+      const next = splitFollowUp(call.followUpAt);
       setForm({
-        outcome: call.outcome ?? "",
+        outcome: initialStatus ? String(initialStatus.id) : "",
         notes: call.notes ?? "",
-        recording: call.recordingUrl ?? "",
-        nextFollowUp: isoToLocalInput(call.followUpAt),
+        recordingLink: call.recordingUrl ?? "",
+        recording: null,
+        nextDate: next.date,
+        nextTime: next.time,
         nextAction: call.nextAction ?? "",
       });
+      setRecordingGone(false);
     }
-  }, [call]);
+  }, [call, initialStatus]);
+
+  const current = recordingGone ? undefined : call?.recording;
+  const canRemove = !!user && !!current && (user.is_staff || user.is_superuser || current.createdBy === user.id);
+  const saving = updateCall.isPending || uploadRecording.isPending;
 
   const set = <K extends keyof EditCallForm>(k: K, v: EditCallForm[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  function submit() {
+  async function submit() {
     if (!call?.apiCallId) return;
-    updateCall.mutate(
-      {
+    try {
+      await updateCall.mutateAsync({
         callId: call.apiCallId,
         payload: {
-          outcome: form.outcome || null,
+          // Only a new pick is sent: it sets the outcome, and the lead's status on its newest call.
+          ...(form.outcome && form.outcome !== String(initialStatus?.id ?? "")
+            ? { status: Number(form.outcome) }
+            : {}),
           notes: form.notes.trim() || null,
-          recording_url: form.recording.trim() || null,
-          next_followup_at: form.nextFollowUp ? toNepalIso(form.nextFollowUp) : null,
+          recording_url: form.recordingLink.trim() || null,
+          next_followup_at: form.nextDate ? followUpIso(form.nextDate, form.nextTime) : null,
           next_action: form.nextAction.trim() || null,
         },
-      },
-      { onSuccess: () => onClose() },
-    );
+      });
+      if (form.recording) {
+        const { file, seconds } = await recordingUpload(form.recording);
+        await uploadRecording.mutateAsync({ callId: call.apiCallId, file, durationSeconds: seconds });
+      }
+    } catch {
+      return; // the hooks show the error
+    }
+    onClose();
   }
 
   return (
@@ -101,25 +125,17 @@ export function EditCallDialog({
         <DialogHeader>
           <DialogTitle>Edit call — {call?.performedBy}</DialogTitle>
           <DialogDescription>
-            Update the outcome or follow-up plan. Call duration and direction are locked after
-            logging.
+            Call duration and direction are locked after logging.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-2">
           <div className="grid gap-2">
             <Label>Outcome</Label>
-            <Select value={form.outcome} onValueChange={(v) => set("outcome", v)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select outcome" />
-              </SelectTrigger>
-              <SelectContent>
-                {CALL_OUTCOMES.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <OutcomeSelect
+              value={form.outcome}
+              onChange={(v) => set("outcome", v)}
+              placeholder={call?.outcome && !initialStatus ? outcomeLabel(call.outcome) : undefined}
+            />
           </div>
           <div className="grid gap-2">
             <Label>Notes</Label>
@@ -130,23 +146,58 @@ export function EditCallDialog({
               onChange={(e) => set("notes", e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <Label>Next follow-up</Label>
-              <Input
-                type="datetime-local"
-                value={form.nextFollowUp}
-                onChange={(e) => set("nextFollowUp", e.target.value)}
+          <div className="grid gap-2">
+            {current && call?.apiCallId ? (
+              <>
+                <Label>Recording</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CallRecordingPlayer leadId={leadId} callId={call.apiCallId} seconds={current.durationSeconds} />
+                  {canRemove && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      disabled={removeRecording.isPending}
+                      onClick={() =>
+                        removeRecording.mutate(call.apiCallId as number, { onSuccess: () => setRecordingGone(true) })
+                      }
+                    >
+                      <Trash2 /> Remove
+                    </Button>
+                  )}
+                </div>
+                <RecordingField
+                  label=""
+                  value={form.recording}
+                  onChange={(r) => set("recording", r)}
+                  onBusyChange={setRecording}
+                  disabled={saving}
+                />
+              </>
+            ) : (
+              <RecordingField
+                value={form.recording}
+                onChange={(r) => set("recording", r)}
+                onBusyChange={setRecording}
+                disabled={saving}
               />
-            </div>
+            )}
+          </div>
+          {form.recordingLink && (
             <div className="grid gap-2">
               <Label>Recording link</Label>
-              <Input
-                placeholder="Optional URL"
-                value={form.recording}
-                onChange={(e) => set("recording", e.target.value)}
-              />
+              <Input value={form.recordingLink} onChange={(e) => set("recordingLink", e.target.value)} />
             </div>
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            <FollowUpWhenFields
+              dateLabel="Next follow-up"
+              date={form.nextDate}
+              time={form.nextTime}
+              onDate={(v) => set("nextDate", v)}
+              onTime={(v) => set("nextTime", v)}
+            />
           </div>
           <div className="grid gap-2">
             <Label>Next action</Label>
@@ -158,10 +209,10 @@ export function EditCallDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={updateCall.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button loading={updateCall.isPending} variant="brand" onClick={submit} disabled={updateCall.isPending}>
+          <Button loading={saving} variant="brand" onClick={() => void submit()} disabled={saving || recording}>
             Save changes
           </Button>
         </DialogFooter>

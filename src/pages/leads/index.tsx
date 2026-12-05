@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Plus, Trash2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { isOrigin } from "@/lib/lead-origin";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -50,6 +51,7 @@ import {
   useLeadCount,
   useLeadSummary,
   useLeadsList,
+  tabParams,
 } from "@/hooks/use-leads";
 import { useUsers } from "@/hooks/use-users";
 import { apiErrorMessage } from "@/lib/api";
@@ -57,6 +59,7 @@ import { cn } from "@/lib/utils";
 import { leadsService } from "@/services/leads.service";
 import type { LeadListItem } from "@/types/leads";
 import type { ApiLeadFileType } from "@/types/leads-api";
+import { ACTIVITY_ORDERING, useActivityView } from "./components/activity-view";
 import { LeadActionDialogs, type LeadAction } from "./components/lead-action-dialogs";
 import {
   DEFAULT_FILTERS,
@@ -68,11 +71,16 @@ import { LeadImportDialog } from "./components/lead-import-dialog";
 import { LeadSummaryCards } from "./components/lead-summary-cards";
 import { LeadSidePanel } from "./components/lead-side-panel";
 import { LeadTable, type LeadTab } from "./components/lead-table";
+import { QuickAddLeadDialog } from "./components/quick-add-lead-dialog";
 
 const TABS: { key: LeadTab; label: string }[] = [
   { key: "new", label: "New" },
   { key: "responded", label: "Responded" },
+  { key: "not_interested", label: "Not interested" },
+  { key: "next_batch", label: "Interested in next batch" },
+  { key: "dead", label: "Dead leads" },
 ];
+const isTab = (v: string | null): v is LeadTab => TABS.some((t) => t.key === v);
 
 export default function LeadsPage() {
   const navigate = useNavigate();
@@ -80,8 +88,13 @@ export default function LeadsPage() {
 
   // New: leads nobody has called, set a follow-up for or added an enquiry to yet.
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: LeadTab = searchParams.get("tab") === "responded" ? "responded" : "new";
-  const [filters, setFilters] = useState<LeadFilterState>(DEFAULT_FILTERS);
+  const tabParam = searchParams.get("tab");
+  const tab: LeadTab = isTab(tabParam) ? tabParam : "new";
+  // ?origin=walk_in (from the dashboard cards) opens the list on those leads.
+  const [filters, setFilters] = useState<LeadFilterState>(() => {
+    const origin = searchParams.get("origin");
+    return isOrigin(origin) ? { ...DEFAULT_FILTERS, origin } : DEFAULT_FILTERS;
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -91,6 +104,7 @@ export default function LeadsPage() {
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
   const [bulkAssignTo, setBulkAssignTo] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [panelId, setPanelId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -100,7 +114,7 @@ export default function LeadsPage() {
   const sourcesQ = useLeadSources();
   const prioritiesQ = useLeadPriorities();
   const coursesQ = useCourses(1, 100, "");
-  const usersQ = useUsers(1, 100, "", undefined, true);
+  const usersQ = useUsers(1, 100, "", true);
 
   const options: LeadFilterOptions = useMemo(
     () => ({
@@ -113,12 +127,30 @@ export default function LeadsPage() {
     [statusesQ.data, sourcesQ.data, prioritiesQ.data, coursesQ.data, usersQ.data],
   );
 
+  // Responded: newest first by the Last activity column (Call or Other).
+  const [view, pickView] = useActivityView();
+  // Not interested / next batch: the newest moved first.
+  const ordering =
+    tab === "responded"
+      ? ACTIVITY_ORDERING[view]
+      : tab === "not_interested" || tab === "next_batch"
+        ? "-parked_at"
+        : "-created_at";
   // What each person sees is decided by the backend.
-  const { items, count, isLoading } = useLeadsList(filters, page, pageSize, "-created_at", tab === "responded");
-  const otherCount = useLeadCount(filters, tab === "new");
+  const { items, count, isLoading } = useLeadsList(filters, page, pageSize, ordering, tab);
+  // The other tabs' counts; the open tab's comes with its list.
+  const newCount = useLeadCount(filters, "new", tab !== "new");
+  const respondedCount = useLeadCount(filters, "responded", tab !== "responded");
+  const notInterestedCount = useLeadCount(filters, "not_interested", tab !== "not_interested");
+  const nextBatchCount = useLeadCount(filters, "next_batch", tab !== "next_batch");
+  const deadCount = useLeadCount(filters, "dead", tab !== "dead");
+  const openCount = isLoading ? undefined : count;
   const tabCounts: Record<LeadTab, number | undefined> = {
-    new: tab === "new" ? (isLoading ? undefined : count) : otherCount,
-    responded: tab === "responded" ? (isLoading ? undefined : count) : otherCount,
+    new: tab === "new" ? openCount : newCount,
+    responded: tab === "responded" ? openCount : respondedCount,
+    not_interested: tab === "not_interested" ? openCount : notInterestedCount,
+    next_batch: tab === "next_batch" ? openCount : nextBatchCount,
+    dead: tab === "dead" ? openCount : deadCount,
   };
 
   function changeTab(next: LeadTab) {
@@ -126,8 +158,8 @@ export default function LeadsPage() {
     setSearchParams(
       (prev) => {
         const params = new URLSearchParams(prev);
-        if (next === "responded") params.set("tab", "responded");
-        else params.delete("tab");
+        if (next === "new") params.delete("tab");
+        else params.set("tab", next);
         return params;
       },
       { replace: true },
@@ -135,8 +167,7 @@ export default function LeadsPage() {
     setPage(1);
     setSelected(new Set());
   }
-  const summaryQ = useLeadSummary({ valid_phone: filters.phone === "valid" ? true : undefined });
-  const pendingActive = filters.enrollment === "pending";
+  const summaryQ = useLeadSummary();
   const bulkDelete = useBulkDeleteLeads();
   const bulkAssign = useBulkAssignLeads();
 
@@ -203,7 +234,10 @@ export default function LeadsPage() {
     setExporting(true);
     try {
       await leadsService.exportLeads(
-        { ...buildApiParams(filters, 1, pageSize, "-created_at"), responded: tab === "responded" },
+        {
+          ...buildApiParams(filters, 1, pageSize, "-created_at"),
+          ...tabParams(tab),
+        },
         fileType,
         ids,
       );
@@ -254,18 +288,14 @@ export default function LeadsPage() {
             </Button>
           )}
           {can("leads.create") && (
-            <Button variant="brand" onClick={() => navigate("/leads/new")}>
+            <Button variant="brand" onClick={() => setQuickAddOpen(true)}>
               <Plus /> New lead
             </Button>
           )}
         </div>
       </div>
 
-      <LeadSummaryCards
-        summary={summaryQ.data}
-        pendingActive={pendingActive}
-        onPendingClick={() => updateFilters({ ...filters, enrollment: pendingActive ? "all" : "pending" })}
-      />
+      <LeadSummaryCards summary={summaryQ.data} />
 
       <div className="bg-card overflow-hidden rounded-lg border">
         <div className="flex gap-1 border-b px-4" role="tablist">
@@ -298,7 +328,7 @@ export default function LeadsPage() {
           ))}
         </div>
         <div className="border-b p-4">
-          <LeadFilters value={filters} onChange={updateFilters} options={options} showPhone={can("leads.edit")} />
+          <LeadFilters value={filters} onChange={updateFilters} options={options} />
         </div>
 
         {selected.size > 0 && (
@@ -366,10 +396,18 @@ export default function LeadsPage() {
               setActionId(id);
               setAction(a);
             }}
+            view={view}
+            onView={(v) => {
+              pickView(v);
+              setPage(1);
+            }}
             can={{
               edit: can("leads.edit"),
+              delete: can("leads.delete"),
               assign: can("leads.assign"),
               logActivity: can("leads.log_activity"),
+              convert: can("enrollment.create") || can("enrollment.manage"),
+              pay: can("payment.record"),
             }}
           />
         )}
@@ -431,6 +469,9 @@ export default function LeadsPage() {
         onClose={() => {
           setAction(null);
           setActionId(null);
+        }}
+        onDeleted={() => {
+          if (actionId === panelId) setPanelOpen(false);
         }}
       />
 
@@ -511,6 +552,7 @@ export default function LeadsPage() {
         </AlertDialogContent>
       </AlertDialog>
       <LeadImportDialog open={importOpen} onClose={() => setImportOpen(false)} options={options} />
+      <QuickAddLeadDialog open={quickAddOpen} onOpenChange={setQuickAddOpen} />
     </div>
   );
 }

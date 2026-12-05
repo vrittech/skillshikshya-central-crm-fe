@@ -1,3 +1,5 @@
+import type { ApiLeadOrigin, ApiLeadParked } from "@/types/leads-api";
+
 /**
  * Lead-management domain types: the UI shape of a lead (camelCase, resolved
  * lookup labels). `data/lead-adapters.ts` maps the API rows into it.
@@ -119,6 +121,8 @@ export interface Activity {
   durationSeconds?: number;
   /** Calls only — recording URL, editable after logging. */
   recordingUrl?: string;
+  /** Calls only — the uploaded recording. */
+  recording?: { id: number; durationSeconds: number; createdBy: number | null };
   followUpAt?: string;
   /** Calls only — the agreed next step after this touchpoint. */
   nextAction?: string;
@@ -136,7 +140,8 @@ export interface Payment {
   id: string;
   amount: number;
   paidAt: string;
-  method: PaymentMethod;
+  /** The account the money went into (or the method, before accounts). */
+  method: string;
   reference?: string;
   status: PaymentStatus;
   receivedBy: string;
@@ -215,6 +220,10 @@ export interface Lead {
   heardFrom?: string;
   /** Came to the office (a walk-in, or filled the website form there). */
   visitedOffice?: boolean;
+  /** Where the lead came from (the server's grouping). */
+  origin?: ApiLeadOrigin;
+  /** Who added the lead in the CRM (none for the website, chat or an import). */
+  createdByName?: string;
   /** Location FK ids + labels (live API path). */
   provinceId?: number | null;
   provinceName?: string;
@@ -241,6 +250,14 @@ export interface Lead {
 
   isArchived: boolean;
   sourceSheet: string;
+  /** Marked dead: when and why. */
+  deadAt?: string;
+  deadReason?: string;
+  deadByName?: string;
+  /** Not interested or Interested in next batch: which, when and by whom. */
+  parkedAs?: ApiLeadParked;
+  parkedAt?: string;
+  parkedByName?: string;
 
   /** Numeric backend id when this lead came from the API (else undefined). */
   apiId?: number;
@@ -252,7 +269,6 @@ export interface Lead {
   priorityId?: number | null;
   sourceId?: number | null;
   campaignId?: number | null;
-  branchId?: number | null;
   primaryCourseId?: number | null;
   tagIds?: number[];
 
@@ -263,7 +279,6 @@ export interface Lead {
   priorityColor?: string;
   sourceName?: string;
   assignedToName?: string;
-  branchName?: string;
 
   activities: Activity[];
   followUps: FollowUp[];
@@ -295,9 +310,24 @@ export interface LeadListItem {
   createdAt: string;
   isArchived: boolean;
   respondedAt?: string;
+  deadAt?: string;
+  deadReason?: string;
+  parkedAs?: ApiLeadParked;
+  parkedAt?: string;
+  parkedByName?: string;
   lastCallAt?: string;
   lastCallOutcome?: string;
   callsCount?: number;
+  /** The newest activity other than a call. */
+  lastActivityAt?: string;
+  lastActivityType?: string;
+  /** For a status or counselor change: the new value. */
+  lastActivityDetail?: string;
+  statusId?: number | null;
+  /** Typed in by someone in the CRM (not the website, chat or an import). */
+  manual?: boolean;
+  /** Where the lead came from (the server's grouping). */
+  origin?: ApiLeadOrigin;
 
   /** Numeric backend id when from the API. */
   apiId?: number;
@@ -310,3 +340,6 @@ export interface LeadListItem {
   sourceName?: string;
   assignedToName?: string;
 }
+
+/** The lead list tabs: nobody answered yet, answered, and marked dead. */
+export type LeadTab = "new" | "responded" | ApiLeadParked | "dead";

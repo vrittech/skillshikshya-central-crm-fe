@@ -47,6 +47,12 @@ export const CALL_OUTCOMES: Option<CallOutcome>[] = [
 ];
 
 /** Badge colours for call outcomes; others use the muted badge. */
+/** A call outcome as text: a status name as it is, an old code (no_answer) as its label. */
+export function outcomeLabel(value: string): string {
+  return CALL_OUTCOMES.find((o) => o.value === value)?.label ?? value.replace(/_/g, " ");
+}
+
+/** Old call outcome codes (before outcomes were lead statuses) and their pill colours. */
 export const CALL_OUTCOME_TONE: Record<string, string> = {
   interested: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
   requested_counseling: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",

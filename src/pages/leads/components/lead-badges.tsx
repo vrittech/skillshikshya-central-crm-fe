@@ -1,4 +1,6 @@
 import { Flame, Snowflake, Thermometer, ThermometerSun } from "lucide-react";
+import { CALL_OUTCOME_TONE, outcomeLabel } from "@/data/lead-lookups";
+import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { cn } from "@/lib/utils";
 
 const PILL = "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
@@ -15,6 +17,18 @@ export function StatusBadge({ name, color, className }: { name?: string; color?:
     <span className={cn(PILL, !color && "bg-muted text-muted-foreground ring-border ring-1", className)} style={color ? tint(color) : undefined}>
       <span className="size-1.5 rounded-full bg-current opacity-70" />
       {name ?? "—"}
+    </span>
+  );
+}
+
+/** A call's outcome: in its status colour, or an old outcome code in its own colour. */
+export function OutcomeBadge({ outcome, className }: { outcome: string; className?: string }) {
+  const statusesQ = useLeadStatuses();
+  const status = statusesQ.data?.results.find((s) => s.name.trim().toLowerCase() === outcome.trim().toLowerCase());
+  if (status) return <StatusBadge name={status.name} color={status.color} className={className} />;
+  return (
+    <span className={cn(PILL, CALL_OUTCOME_TONE[outcome] ?? "bg-muted text-muted-foreground", className)}>
+      {outcomeLabel(outcome)}
     </span>
   );
 }

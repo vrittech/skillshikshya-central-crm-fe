@@ -1,3 +1,5 @@
+import type { ApiCallRecording } from "@/types/leads-api";
+
 /** One call from the calls log (GET /api/calls/). */
 export interface ApiCall {
   id: number;
@@ -12,9 +14,9 @@ export interface ApiCall {
   outcome: string | null;
   notes: string | null;
   recording_url: string | null;
+  recording?: ApiCallRecording | null;
   next_followup_at: string | null;
   next_action: string | null;
-  branch: number | null;
   created_by: number | null;
   created_by_name: string | null;
   created_at: string;
@@ -29,8 +31,6 @@ export interface CallsFilters {
   /** Whole days, YYYY-MM-DD. */
   date_from?: string;
   date_to?: string;
-  /** Staff only. */
-  branch_id?: number;
 }
 
 export interface CallsParams extends CallsFilters {

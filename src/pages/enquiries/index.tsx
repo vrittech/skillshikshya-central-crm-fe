@@ -18,7 +18,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useBranchScope } from "@/context/branch-scope";
 import { useCourses } from "@/hooks/use-courses";
 import { useEnquiryFunnel } from "@/hooks/use-reports";
 import { STAGE_CLASS } from "@/lib/enquiries";
@@ -195,19 +194,17 @@ function BreakdownTable({
 
 export default function EnquiriesReportPage() {
   const courses = useCourses(1, 100, "");
-  const branchId = useBranchScope().branchId ?? undefined;
   const [course, setCourse] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [breakdown, setBreakdown] = useState<Breakdown>("by_course");
   const params = useMemo(
     () => ({
-      branch_id: branchId,
       course: course === "all" ? undefined : Number(course),
       start_date: from || undefined,
       end_date: to || undefined,
     }),
-    [branchId, course, from, to],
+    [course, from, to],
   );
   const { data, isLoading } = useEnquiryFunnel(params);
   const s = data?.summary;

@@ -7,9 +7,18 @@ import {
   PencilLine,
   Phone,
   PhoneCall,
+  PhoneMissed,
+  Skull,
+  Undo2,
   UserPlus,
+  Wallet,
 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Chip } from "@/components/chips";
+import { CopyText } from "@/components/copy-text";
+import { OriginBadge } from "@/components/origin-badge";
+import { SourceIcon } from "@/components/source-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,21 +31,28 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRole } from "@/context/role";
-import { CALL_OUTCOME_TONE } from "@/data/lead-lookups";
-import { useCompleteFollowup } from "@/hooks/use-followups";
-import { useLead } from "@/hooks/use-leads";
+import { useBringBack, useLead, useLeadEnrollments } from "@/hooks/use-leads";
 import {
   formatDate,
   formatDateTime,
+  formatDue,
+  formatNPR,
   formatPhone,
-  initialsOf,
   isOverdue,
   relativeToToday,
+  splitFollowUp,
 } from "@/lib/leads-format";
 import { telHref, whatsappHref } from "@/lib/phone";
+import { PARKED_LABEL } from "@/lib/lead-parked";
 import { cn } from "@/lib/utils";
+import { CompleteFollowUpDialog } from "@/pages/follow-ups/complete-follow-up-dialog";
+import { RecentActivity } from "./lead-activity";
 import type { LeadAction } from "./lead-action-dialogs";
 import { PriorityBadge, StatusBadge } from "./lead-badges";
+import { LeadNotes } from "./lead-notes";
+import { AssignYourselfDialog } from "./assign-yourself";
+import { useCounselorCheck } from "./use-counselor-check";
+import { useCallNotReceived } from "./use-call-not-received";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -49,6 +65,38 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Heading({ children }: { children: React.ReactNode }) {
   return <h3 className="font-headline mb-2 text-sm font-semibold">{children}</h3>;
+}
+
+/** A student's money across their open enrollments: what to receive, paid and left. */
+function MoneyStrip({ leadId }: { leadId: number }) {
+  const { enrollments, isLoading } = useLeadEnrollments(leadId);
+  if (isLoading) return <Skeleton className="h-16 w-full rounded-lg" />;
+  const open = enrollments.filter((e) => e.status !== "cancelled" && e.status !== "pending");
+  if (open.length === 0) return null;
+  const n = (v?: string | null) => Number(v ?? 0);
+  const total = open.reduce(
+    (t, e) => t + n(e.agreed_amount) + n(e.extra_charges_total) - n(e.discounts_total) - n(e.write_offs_total),
+    0,
+  );
+  const paid = open.reduce((t, e) => t + n(e.total_paid) - n(e.refunds_total), 0);
+  const balance = open.reduce((t, e) => t + n(e.remaining_amount), 0);
+  const tiles = [
+    { label: "Total", value: total },
+    { label: "Paid", value: paid },
+    { label: "Balance", value: balance, tone: balance > 0 ? "text-destructive" : undefined },
+  ];
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {tiles.map((t) => (
+        <div key={t.label} className="bg-surface-container-low rounded-lg border px-3 py-2">
+          <p className="text-muted-foreground text-xs">{t.label}</p>
+          <p className={cn("text-sm font-semibold tabular-nums", t.tone)}>
+            {formatNPR(Math.round(t.value * 100) / 100)}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -69,12 +117,16 @@ export function LeadSidePanel({
 }) {
   const { can } = useRole();
   const { lead, isLoading, notFound } = useLead(leadId ?? undefined);
-  const complete = useCompleteFollowup();
+  const [completing, setCompleting] = useState(false);
+  const notReceived = useCallNotReceived(lead ?? null, open);
+  // Only the counselor logs a call: anyone else assigns themselves first.
+  const counselor = useCounselorCheck(lead);
+  const [askAssign, setAskAssign] = useState(false);
+  const bringBack = useBringBack();
 
   const nextFollowUp = lead?.followUps
     .filter((f) => f.status === "pending" || f.status === "overdue")
     .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())[0];
-  const calls = (lead?.activities ?? []).filter((a) => a.type === "call").slice(0, 3);
   const course =
     lead?.courseInterests.find((c) => c.isPrimary)?.courseName ?? lead?.courseInterests[0]?.courseName;
   const canLog = can("leads.log_activity");
@@ -115,21 +167,27 @@ export function LeadSidePanel({
         ) : (
           <>
             <SheetHeader className="gap-3 pr-24">
-              <div className="flex items-center gap-3">
-                <span className="bg-brand-fixed-dim/25 text-brand-container flex size-12 shrink-0 items-center justify-center rounded-xl text-base font-bold">
-                  {initialsOf(lead.fullName)}
-                </span>
-                <div className="min-w-0">
-                  <SheetTitle className="truncate">{lead.fullName}</SheetTitle>
-                  <p className="text-muted-foreground truncate text-sm">
-                    {[lead.primaryPhone ? formatPhone(lead.primaryPhone) : null, lead.name ? lead.username : null]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </p>
+              <div className="min-w-0">
+                {/* No name: the title is blank; the username shows below. */}
+                <SheetTitle className={cn("truncate", !lead.name && "sr-only")}>{lead.name || lead.fullName}</SheetTitle>
+                <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
+                  <SourceIcon name={lead.sourceName} campaign={lead.campaign} />
+                  {lead.primaryPhone && (
+                <CopyText
+                  text={lead.primaryPhone}
+                  display={formatPhone(lead.primaryPhone)}
+                  label="Phone"
+                  className="shrink-0"
+                />
+              )}
+                  {lead.primaryPhone && lead.username && <span>·</span>}
+                  {lead.username && <CopyText text={lead.username} label="Username" />}
+                  {!lead.primaryPhone && !lead.username && <span>—</span>}
                 </div>
               </div>
-              {(lead.statusName || lead.priorityName || lead.visitedOffice || lead.isConverted) && (
+              {(lead.origin || lead.statusName || lead.priorityName || lead.isConverted || lead.deadAt || lead.parkedAs) && (
               <div className="flex flex-wrap items-center gap-1.5">
+                <OriginBadge origin={lead.origin} sourceName={lead.sourceName} />
                 {lead.statusName && <StatusBadge name={lead.statusName} color={lead.statusColor} />}
                 {lead.priorityName && <PriorityBadge name={lead.priorityName} color={lead.priorityColor} />}
                 {lead.visitedOffice && (
@@ -142,11 +200,57 @@ export function LeadSidePanel({
                     <GraduationCap /> Student
                   </Badge>
                 )}
+                {lead.deadAt && (
+                  <Badge variant="destructive">
+                    <Skull /> Dead lead
+                  </Badge>
+                )}
+                {lead.parkedAs && !lead.deadAt && <Badge variant="warning">{PARKED_LABEL[lead.parkedAs]}</Badge>}
               </div>
               )}
             </SheetHeader>
 
             <SheetBody className="space-y-6">
+              {lead.deadAt && (
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950/30">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium">{lead.deadReason}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {[lead.deadByName, formatDateTime(lead.deadAt)].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  {can("leads.edit") && lead.apiId != null && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={bringBack.isPending}
+                      onClick={() => bringBack.mutate(lead.apiId as number)}
+                    >
+                      <Undo2 /> Bring back
+                    </Button>
+                  )}
+                </div>
+              )}
+              {lead.parkedAs && !lead.deadAt && (
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium">{PARKED_LABEL[lead.parkedAs]}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {[lead.parkedByName, lead.parkedAt && formatDateTime(lead.parkedAt)].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  {can("leads.edit") && lead.apiId != null && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={bringBack.isPending}
+                      onClick={() => bringBack.mutate(lead.apiId as number)}
+                    >
+                      <Undo2 /> Bring back
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 {lead.primaryPhone && (
                   <>
@@ -170,9 +274,35 @@ export function LeadSidePanel({
                     <Button variant="outline" onClick={() => onAction("follow_up", lead.id)}>
                       <CalendarPlus /> Follow-up
                     </Button>
+                    <div className="col-span-2 flex flex-wrap gap-1.5">
+                      <Chip
+                        onClick={() => (counselor.needed ? setAskAssign(true) : void notReceived.record())}
+                        disabled={notReceived.pending}
+                      >
+                        <PhoneMissed /> Call not received
+                      </Chip>
+                      {can("leads.edit") && !lead.isConverted && !lead.deadAt && (
+                        <Chip onClick={() => onAction("mark_dead", lead.id)}>
+                          <Skull /> Move to Dead leads
+                        </Chip>
+                      )}
+                    </div>
                   </>
                 )}
+                {lead.isConverted
+                  ? can("payment.record") && (
+                      <Button variant="brand" className="col-span-2" onClick={() => onAction("payment", lead.id)}>
+                        <Wallet /> Record payment
+                      </Button>
+                    )
+                  : (can("enrollment.create") || can("enrollment.manage")) && (
+                      <Button variant="brand" className="col-span-2" onClick={() => onAction("convert", lead.id)}>
+                        <GraduationCap /> Convert to student
+                      </Button>
+                    )}
               </div>
+
+              {lead.isConverted && lead.apiId != null && can("payment.view") && <MoneyStrip leadId={lead.apiId} />}
 
               {can("followups.view") && (
                 <section>
@@ -184,21 +314,11 @@ export function LeadSidePanel({
                           <p className={cn("font-semibold", isOverdue(nextFollowUp.dueAt) && "text-destructive")}>
                             {relativeToToday(nextFollowUp.dueAt)}
                           </p>
-                          <p className="text-muted-foreground text-xs">{formatDateTime(nextFollowUp.dueAt)}</p>
+                          <p className="text-muted-foreground text-xs">{formatDue(nextFollowUp.dueAt)}</p>
                           {nextFollowUp.purpose && <p className="mt-1 text-sm">{nextFollowUp.purpose}</p>}
                         </div>
                         {canLog && can("followups.complete") && lead.apiId != null && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={complete.isPending}
-                            onClick={() =>
-                              complete.mutate({
-                                leadApiId: lead.apiId as number,
-                                followupId: Number(nextFollowUp.id.replace(/\D/g, "")),
-                              })
-                            }
-                          >
+                          <Button size="sm" variant="outline" onClick={() => setCompleting(true)}>
                             Complete
                           </Button>
                         )}
@@ -207,6 +327,23 @@ export function LeadSidePanel({
                   ) : (
                     <p className="text-muted-foreground text-sm">None scheduled</p>
                   )}
+                </section>
+              )}
+
+              <LeadNotes lead={lead} />
+
+              {lead.apiId != null && (
+                <section>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <Heading>Activity</Heading>
+                    <Link
+                      to={`/leads/${lead.id}?tab=activity`}
+                      className="text-brand -mt-2 text-xs font-medium hover:underline"
+                    >
+                      View all
+                    </Link>
+                  </div>
+                  <RecentActivity leadId={lead.apiId} />
                 </section>
               )}
 
@@ -238,44 +375,6 @@ export function LeadSidePanel({
                 </div>
               </section>
 
-              {can("calls.view") && (
-                <section>
-                  <Heading>Recent calls</Heading>
-                  {calls.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No calls yet</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {calls.map((c) => (
-                        <li key={c.id} className="rounded-lg border p-3 text-sm">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-muted-foreground text-xs">
-                              {[formatDateTime(c.at), c.performedBy].filter(Boolean).join(" · ")}
-                            </span>
-                            {c.outcome && (
-                              <span
-                                className={cn(
-                                  "rounded-full px-2 py-0.5 text-xs font-medium capitalize",
-                                  CALL_OUTCOME_TONE[c.outcome] ?? "bg-muted text-muted-foreground",
-                                )}
-                              >
-                                {c.outcome.replace(/_/g, " ")}
-                              </span>
-                            )}
-                          </div>
-                          {c.notes && <p className="mt-1 line-clamp-2">{c.notes}</p>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )}
-
-              {lead.generalNotes && (
-                <section>
-                  <Heading>Notes</Heading>
-                  <p className="text-sm whitespace-pre-wrap">{lead.generalNotes}</p>
-                </section>
-              )}
             </SheetBody>
 
             <SheetFooter>
@@ -295,6 +394,34 @@ export function LeadSidePanel({
           </>
         )}
       </SheetContent>
+      <CompleteFollowUpDialog
+        open={completing && nextFollowUp != null}
+        onClose={() => setCompleting(false)}
+        target={
+          lead?.apiId != null && nextFollowUp
+            ? {
+                leadApiId: lead.apiId,
+                followupId: Number(nextFollowUp.id.replace(/\D/g, "")),
+                leadName: lead.fullName,
+                purpose: nextFollowUp.purpose,
+                time: splitFollowUp(nextFollowUp.dueAt).time,
+                isConverted: lead.isConverted,
+                statusId: lead.statusId,
+                courseId: lead.primaryCourseId,
+              }
+            : null
+        }
+      />
+      <AssignYourselfDialog
+        lead={lead}
+        open={askAssign}
+        onCancel={() => setAskAssign(false)}
+        onAssigned={() => {
+          setAskAssign(false);
+          counselor.assigned();
+          void notReceived.record();
+        }}
+      />
     </Sheet>
   );
 }

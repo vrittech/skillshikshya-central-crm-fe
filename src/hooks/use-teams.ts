@@ -26,10 +26,10 @@ export function useTeamsAccounts(params: ApiTeamsAccountParams, enabled = true) 
   });
 }
 
-export function useTeamsSummary(params: { branch_id?: number } = {}, enabled = true) {
+export function useTeamsSummary(enabled = true) {
   return useQuery({
-    queryKey: ["teams", "summary", params],
-    queryFn: () => teamsService.summary(params),
+    queryKey: ["teams", "summary"],
+    queryFn: () => teamsService.summary(),
     enabled,
   });
 }
@@ -91,8 +91,7 @@ export function useFreeLicence() {
 export function useAddTeamsAccounts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ emails, branch }: { emails: string[]; branch: number | null }) =>
-      teamsService.addAccounts(emails, branch),
+    mutationFn: ({ emails }: { emails: string[] }) => teamsService.addAccounts(emails),
     onSuccess: ({ added, existing }) => {
       toast.success(`${added.length} account${added.length === 1 ? "" : "s"} added`, {
         description: existing.length ? `Already added: ${existing.join(", ")}` : undefined,

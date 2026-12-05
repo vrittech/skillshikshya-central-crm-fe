@@ -4,6 +4,7 @@ import type { Paginated } from "@/types";
 import type {
   ApiAdjustment,
   ApiAdjustmentKind,
+  ApiLeadParked,
   ApiCourseInterest,
   ApiPhoneMatch,
   ApiEnrollment,
@@ -29,6 +30,9 @@ import type {
   ApiLeadImportOptions,
   ApiLeadImportPreview,
   ApiLeadImportResult,
+  ApiLeadOrigin,
+  ApiCompleteFollowupBody,
+  ApiCompleteFollowupResult,
 } from "@/types/leads-api";
 import type { ApiInvoice } from "@/types/invoices";
 
@@ -41,10 +45,6 @@ export interface LeadListParams {
   source__in?: string;
   campaign?: number;
   campaign__in?: string;
-  branch?: number;
-  branch__in?: string;
-  /** Branch scoping (staff only) — see lead_app_overview.md §Branch Scoping. */
-  branch_id?: number;
   province?: number;
   province__in?: string;
   city?: number;
@@ -55,9 +55,12 @@ export interface LeadListParams {
   assigned_counselor?: number;
   primary_course?: number;
   /** true: only valid Nepal mobile numbers; false: only the others. */
-  valid_phone?: boolean;
-  /** false: the New tab (nobody has answered yet); true: the Responded tab. */
+  /** false: the New tab (nobody has answered yet); true: the Responded tab. Neither has dead leads. */
   responded?: boolean;
+  /** true: the Dead leads tab. */
+  dead?: boolean;
+  /** The Not interested or Interested in next batch tab. */
+  parked?: ApiLeadParked;
   is_converted?: boolean;
   is_archived?: boolean;
   include_archived?: boolean;
@@ -80,6 +83,7 @@ export interface LeadListParams {
   to_date?: string;
   /** Leads with an enrollment in this status, e.g. "pending". */
   enrollment_status?: string;
+  origin?: ApiLeadOrigin;
   ordering?: string;
 }
 
@@ -95,6 +99,15 @@ export interface LeadSummary {
   followups_overdue: number;
   enrolled_this_month: number;
   enrolled_last_month: number;
+  /** Per origin: arrived today, in 7 days and this month, and still on New. */
+  by_origin?: Record<ApiLeadOrigin, OriginCounts>;
+}
+
+export interface OriginCounts {
+  today: number;
+  week: number;
+  month: number;
+  new: number;
 }
 
 /** Query params accepted by GET /api/leads/{id}/calls/ (see lead_app_calls_api_guide.md). */
@@ -113,8 +126,8 @@ export const leadsService = {
     const { data } = await api.get<Paginated<ApiLead>>("/leads/", { params });
     return data;
   },
-  async summary(params: { branch_id?: number; valid_phone?: boolean } = {}) {
-    const { data } = await api.get<LeadSummary>("/leads/summary/", { params });
+  async summary() {
+    const { data } = await api.get<LeadSummary>("/leads/summary/");
     return data;
   },
   async get(id: number) {
@@ -125,7 +138,7 @@ export const leadsService = {
     const { data } = await api.post<ApiLead>("/leads/", payload);
     return data;
   },
-  /** Leads in any branch with this phone number. */
+  /** Leads with this phone number. */
   async phoneMatch(phone: string, exclude?: number) {
     const { data } = await api.get<ApiPhoneMatch[]>("/leads/phone-match/", {
       params: { phone, exclude },
@@ -145,6 +158,19 @@ export const leadsService = {
   },
   async restore(id: number) {
     await api.post(`/leads/${id}/restore/`, {});
+  },
+  async markDead(id: number, reason: string) {
+    const { data } = await api.post<ApiLead>(`/leads/${id}/mark-dead/`, { reason });
+    return data;
+  },
+  async bringBack(id: number) {
+    const { data } = await api.post<ApiLead>(`/leads/${id}/bring-back/`, {});
+    return data;
+  },
+  /** Make the signed-in user the lead's counselor (needed to log its calls). */
+  async assignMe(id: number) {
+    const { data } = await api.post<ApiLead>(`/leads/${id}/assign-me/`, {});
+    return data;
   },
   async purge(id: number) {
     await api.post(`/leads/${id}/purge/`, {});
@@ -181,6 +207,23 @@ export const leadsService = {
   },
   async addEnrollment(leadId: number, payload: ApiEnrollmentPayload) {
     const { data } = await api.post<ApiEnrollment>(`/leads/${leadId}/enrollments/`, payload);
+    return data;
+  },
+  /**
+   * Add an enrollment and confirm it with the first payment in one step: the
+   * lead becomes a student. A refusal keeps nothing.
+   */
+  async enroll(
+    leadId: number,
+    payload: ApiEnrollmentPayload,
+    firstPayment?: ApiFirstPayment,
+    dueDates?: ApiDuePart[],
+  ) {
+    const { data } = await api.post<ApiEnrollment>(`/leads/${leadId}/enrollments/enroll/`, {
+      ...payload,
+      ...(firstPayment ? { first_payment: firstPayment } : {}),
+      ...(dueDates?.length ? { due_dates: dueDates } : {}),
+    });
     return data;
   },
   async updateEnrollment(leadId: number, id: number, payload: ApiEnrollmentPayload) {
@@ -321,6 +364,14 @@ export const leadsService = {
     return data;
   },
   /** Payments are never edited: a wrong one is voided with a reason. */
+  /** Move a payment to another account; the reason goes in the enrollment's history. */
+  async changePaymentAccount(leadId: number, enrollmentId: number, id: number, account: number, reason: string) {
+    const { data } = await api.post<ApiPayment>(
+      `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/account/`,
+      { account, reason },
+    );
+    return data;
+  },
   async voidPayment(leadId: number, enrollmentId: number, id: number, reason: string) {
     const { data } = await api.post<ApiPayment>(
       `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/void/`,
@@ -351,6 +402,26 @@ export const leadsService = {
     const { data } = await api.patch<ApiLeadCall>(`/leads/${leadId}/calls/${callId}/`, payload);
     return data;
   },
+  /** Save (or replace) a logged call's recording. */
+  async uploadCallRecording(leadId: number, callId: number, file: File, durationSeconds?: number) {
+    const form = new FormData();
+    form.append("file", file);
+    if (durationSeconds) form.append("duration_seconds", String(Math.round(durationSeconds)));
+    const { data } = await api.post<ApiLeadCall>(`/leads/${leadId}/calls/${callId}/recording/`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data;
+  },
+  async removeCallRecording(leadId: number, callId: number) {
+    await api.delete(`/leads/${leadId}/calls/${callId}/recording/`);
+  },
+  /** The recording itself, for an <audio> element. */
+  async callRecordingAudio(leadId: number, callId: number) {
+    const { data } = await api.get<Blob>(`/leads/${leadId}/calls/${callId}/recording/`, {
+      responseType: "blob",
+    });
+    return data;
+  },
   async activities(leadId: number) {
     const { data } = await api.get<Paginated<ApiLeadActivity>>(`/leads/${leadId}/activities/`, {
       params: { page_size: MAX_PAGE },
@@ -369,6 +440,11 @@ export const leadsService = {
   },
   async addFollowup(leadId: number, payload: Partial<ApiFollowup>) {
     const { data } = await api.post<ApiFollowup>(`/leads/${leadId}/followups/`, payload);
+    return data;
+  },
+  /** Complete a follow-up and say what comes next, in one step. */
+  async completeFollowup(leadId: number, id: number, body: ApiCompleteFollowupBody) {
+    const { data } = await api.post<ApiCompleteFollowupResult>(`/leads/${leadId}/followups/${id}/complete/`, body);
     return data;
   },
   async updateFollowup(leadId: number, id: number, payload: Partial<ApiFollowup>) {

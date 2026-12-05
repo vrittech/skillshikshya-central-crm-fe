@@ -144,7 +144,6 @@ export default function UsersPage() {
               <TableHead>Name</TableHead>
               <TableHead>Designation</TableHead>
               <TableHead>Role</TableHead>
-              <TableHead>Branch</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Shift</TableHead>
               <TableHead>Call target</TableHead>
@@ -157,14 +156,14 @@ export default function UsersPage() {
             {isLoading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={10}>
+                  <TableCell colSpan={9}>
                     <Skeleton className="h-6 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="text-muted-foreground py-10 text-center">
+                <TableCell colSpan={9} className="text-muted-foreground py-10 text-center">
                   No users found.
                 </TableCell>
               </TableRow>
@@ -202,7 +201,6 @@ export default function UsersPage() {
                     "—"
                   )}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{u.branch_name || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{u.phone || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {u.shift_start && u.shift_end

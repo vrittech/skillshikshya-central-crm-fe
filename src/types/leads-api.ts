@@ -95,8 +95,13 @@ export interface ApiPrimaryCourse {
   price: string | null;
 }
 
+/** Where a lead came from (apps/lead/origin.py). */
+export type ApiLeadOrigin = "walk_in" | "counseling" | "social" | "website" | "other";
+
 export interface ApiLead {
   id: number;
+  /** Where the lead came from: Walk-in, Online counseling, Social, Website or Other. */
+  origin?: ApiLeadOrigin;
   /** Future — see lead-additional.md §6. */
   reference_number?: string | null;
   /** Blank when only a username or phone was given. */
@@ -112,10 +117,23 @@ export interface ApiLead {
   last_contact_at: string | null;
   /** First answer to the lead: a logged call, a follow-up or an enquiry added by staff. */
   responded_at?: string | null;
+  /** In Dead leads until brought back. */
+  dead_at?: string | null;
+  dead_reason?: string;
+  dead_by?: number | null;
+  dead_by_name?: string | null;
+  /** Not interested or Interested in next batch ("" otherwise), until brought back. */
+  parked_as?: ApiLeadParked | "";
+  parked_at?: string | null;
+  parked_by_name?: string | null;
   /** Lead list only: the newest call and how many there are. */
   last_call_at?: string | null;
   last_call_outcome?: string | null;
   calls_count?: number;
+  /** Lead list only: the newest activity other than a call. */
+  last_activity_at?: string | null;
+  last_activity_type?: string | null;
+  last_activity_detail?: string | null;
   notes: string | null;
   is_converted: boolean;
   converted_at: string | null;
@@ -138,7 +156,6 @@ export interface ApiLead {
   // FK ids
   source: number | null;
   campaign: number | null;
-  branch: number | null;
   priority: number | null;
   status: number | null;
   assigned_counselor: number | null;
@@ -158,7 +175,6 @@ export interface ApiLead {
   priority_color?: string;
   source_name?: string;
   campaign_name?: string;
-  branch_name?: string;
   assigned_counselor_name?: string;
   created_by_name?: string;
   updated_by_name?: string | null;
@@ -180,7 +196,6 @@ export interface ApiLeadPayload {
   notes?: string | null;
   source?: number | null;
   campaign?: number | null;
-  branch?: number | null;
   priority?: number | null;
   status?: number | null;
   assigned_counselor?: number | null;
@@ -207,13 +222,27 @@ export interface ApiLeadCall {
   phone_number: string | null;
   duration_seconds: number | null;
   duration_input?: string;
+  /** The status picked as the outcome, by name (older calls: a code like no_answer). */
   outcome: string | null;
+  /** Write only: the lead status picked as the outcome; it becomes the lead's status. */
+  status?: number | null;
   notes: string | null;
   recording_url: string | null;
+  /** The uploaded recording, played at calls/{id}/recording/. */
+  recording?: ApiCallRecording | null;
   next_followup_at: string | null;
   next_action: string | null;
   created_by?: number | null;
   created_by_name?: string;
+  created_at: string;
+}
+
+export interface ApiCallRecording {
+  id: number;
+  content_type: string;
+  size_bytes: number;
+  duration_seconds: number;
+  created_by: number | null;
   created_at: string;
 }
 
@@ -235,6 +264,8 @@ export interface ApiLeadActivity {
   title: string;
   description: string | null;
   activity_at: string;
+  performed_by?: number | null;
+  performed_by_name?: string | null;
   created_by?: number | null;
   created_by_name?: string;
   created_at?: string;
@@ -256,8 +287,43 @@ export interface ApiFollowup {
   status: ApiFollowupStatus;
   completed_at?: string | null;
   notes?: string | null;
-  branch?: number | null;
+  /** The logged call this follow-up came from. */
+  call?: number | null;
+  created_by_name?: string | null;
   created_at?: string;
+}
+
+/** The lead tabs beside Dead leads. */
+export type ApiLeadParked = "not_interested" | "next_batch";
+
+/** What comes after a follow-up is completed. */
+export type ApiFollowupNext = "follow_up" | "student" | "dead" | ApiLeadParked | "done";
+
+/** POST /api/leads/{lead}/followups/{id}/complete/ */
+export interface ApiCompleteFollowupBody {
+  next: ApiFollowupNext;
+  /** What happened. */
+  notes?: string;
+  /** The lead's new status id, if it changes. */
+  status?: number | null;
+  /** next = follow_up */
+  scheduled_at?: string;
+  reminder_at?: string | null;
+  purpose?: string | null;
+  /** next = dead */
+  dead_reason?: string;
+}
+
+export interface ApiCompleteFollowupResult {
+  followup: ApiFollowup;
+  next_followup: ApiFollowup | null;
+  lead: {
+    id: number;
+    status: number | null;
+    dead_at: string | null;
+    parked_as: ApiLeadParked | "";
+    is_converted: boolean;
+  };
 }
 
 export interface ApiLeadDocument {
@@ -299,8 +365,6 @@ export interface ApiCourseInterest {
   counselor_name?: string | null;
   source?: number | null;
   source_name?: string | null;
-  branch?: number | null;
-  branch_name?: string | null;
   lost_reason?: ApiLostReason | null;
   lost_reason_display?: string | null;
   lost_note?: string;
@@ -374,8 +438,6 @@ export interface ApiEnrollment {
   additional_discount: string;
   agreed_amount: string;
   remarks: string | null;
-  branch?: number | null;
-  branch_name?: string | null;
   total_paid: string;
   /** Sums of the money entries (see ApiAdjustment). */
   extra_charges_total?: string;
@@ -480,7 +542,6 @@ export interface ApiEnrollmentPayload {
   additional_discount?: string;
   agreed_amount?: string;
   remarks?: string | null;
-  branch?: number | null;
   /** The agent the sale counts for; while pending only. */
   sold_by?: number | null;
 }
@@ -497,17 +558,22 @@ export interface EnrollmentListParams {
   ordering?: string;
   page?: number;
   page_size?: number;
-  /** Branch scoping (staff only). */
-  branch_id?: number;
 }
 
 export type ApiPaymentStatus = "pending" | "successful" | "failed" | "refunded" | "voided";
 export type ApiPaymentMethod = "cash" | "esewa" | "khalti" | "bank_transfer" | "card" | "connectips";
 
+/** `/api/payment-accounts/`: where money is received (set on Settings). */
+export interface ApiPaymentAccount {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
+
 /** The payment taken with Confirm when nothing is paid yet. */
 export interface ApiFirstPayment {
   amount: string;
-  payment_method: ApiPaymentMethod;
+  account: number;
   transaction_reference?: string;
 }
 
@@ -516,11 +582,13 @@ export interface ApiPayment {
   enrollment?: number;
   amount: string;
   payment_date: string;
-  payment_method: ApiPaymentMethod;
+  payment_method: ApiPaymentMethod | null;
+  account?: number | null;
+  /** The account's name; the method's name on a payment from before accounts. */
+  account_name?: string;
   transaction_reference: string | null;
   status: ApiPaymentStatus;
   notes: string | null;
-  branch?: number | null;
   received_by?: number | null;
   received_by_name?: string;
   /** Set when the payment was voided (with a required reason). */
@@ -543,7 +611,6 @@ export interface ApiAdjustment {
   kind_display: string;
   amount: string;
   reason: string;
-  branch: number | null;
   created_by: number;
   created_by_name: string | null;
   created_at: string;
@@ -564,6 +631,7 @@ export type ApiHistoryAction =
   | "refund"
   | "write_off"
   | "void_payment"
+  | "change_account"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -572,8 +640,7 @@ export type ApiHistoryAction =
   | "resume_licence"
   | "complete"
   | "undo_complete"
-  | "change_status"
-  | "move_branch";
+  | "change_status";
 
 /** One row of an enrollment's reason trail — GET .../enrollments/{id}/history/. */
 export interface ApiEnrollmentHistory {
@@ -592,7 +659,7 @@ export interface ApiEnrollmentHistory {
 export interface ApiPaymentPayload {
   amount?: string;
   payment_date?: string;
-  payment_method?: ApiPaymentMethod;
+  account?: number;
   transaction_reference?: string | null;
   status?: ApiPaymentStatus;
   notes?: string | null;
@@ -600,7 +667,7 @@ export interface ApiPaymentPayload {
 
 /** Query params for GET /api/leads/{lead}/enrollments/{id}/payments/. */
 export interface PaymentListParams {
-  payment_method?: ApiPaymentMethod | string;
+  account?: number | string;
   status?: ApiPaymentStatus | string;
   payment_date__gte?: string;
   payment_date__lte?: string;
@@ -633,7 +700,11 @@ export interface ApiCity {
 export interface ApiFollowupListRow {
   id: number;
   lead: number;
+  /** The name to show: the name, else the username, phone or reference. */
   lead_name: string;
+  /** The name as saved (blank when there is none) and the username. */
+  lead_full_name?: string;
+  lead_username?: string | null;
   lead_phone?: string;
   assigned_to: number | null;
   assigned_to_name?: string;
@@ -646,8 +717,11 @@ export interface ApiFollowupListRow {
   enrollment_course_name?: string | null;
   /** The lead's primary course. */
   lead_course_name?: string | null;
-  branch?: number | null;
-  branch_name?: string;
+  lead_source_name?: string | null;
+  lead_origin?: ApiLeadOrigin;
+  lead_is_converted?: boolean;
+  lead_status?: number | null;
+  lead_course?: number | null;
 }
 
 export type ApiFollowupDue = "overdue" | "today" | "upcoming";
@@ -691,8 +765,6 @@ export interface ApiEnrollmentListRow {
   total_paid: string;
   remaining_amount: string;
   is_full_paid: boolean;
-  branch?: number | null;
-  branch_name?: string;
   /** The agent the sale counts for, and the day of the sale. */
   sold_by?: number | null;
   sold_by_name?: string | null;
@@ -708,37 +780,14 @@ export interface ApiPaymentListRow {
   course_name?: string;
   amount: string;
   payment_date: string;
-  payment_method: ApiPaymentMethod;
+  payment_method: ApiPaymentMethod | null;
+  account?: number | null;
+  account_name?: string;
   transaction_reference: string | null;
   status: ApiPaymentStatus;
   received_by?: number | null;
   received_by_name?: string;
-  branch?: number | null;
-  branch_name?: string;
   receipt_number?: string | null;
-}
-
-/* ---------------------------------------------------------------- branches */
-
-export interface ApiBranch {
-  id: number;
-  name: string;
-  code: string;
-  address: string | null;
-  phone: string | null;
-  email: string | null;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ApiBranchPayload {
-  name?: string;
-  code?: string;
-  address?: string | null;
-  phone?: string | null;
-  email?: string | null;
-  is_active?: boolean;
 }
 
 /* ---------------------------------------------------------------- students */
@@ -750,24 +799,12 @@ export type ApiGender = "male" | "female" | "other";
 export interface ApiStudentRecentPayment {
   amount: string;
   payment_date: string;
-  payment_method: ApiPaymentMethod;
+  payment_method: ApiPaymentMethod | null;
+  account_name?: string;
   status: ApiPaymentStatus;
   /** Course display name, not an id. */
   course: string | null;
   transaction_reference: string | null;
-}
-
-/** One move of a student to another branch — GET /students/{id}/branch-moves/. */
-export interface ApiBranchMove {
-  id: number;
-  from_branch: number | null;
-  from_branch_name: string | null;
-  to_branch: number;
-  to_branch_name: string;
-  reason: string;
-  moved_by: number;
-  moved_by_name: string;
-  moved_at: string;
 }
 
 export interface ApiStudent {
@@ -793,7 +830,6 @@ export interface ApiStudent {
   notes: string | null;
   source: number | null;
   lead: number | null;
-  branch: number | null;
   assigned_counselor: number | null;
   created_by?: number | null;
   updated_by?: number | null;
@@ -801,7 +837,6 @@ export interface ApiStudent {
   updated_at: string;
   // denormalized
   source_name?: string;
-  branch_name?: string;
   assigned_counselor_name?: string;
   created_by_name?: string;
   updated_by_name?: string | null;
@@ -831,7 +866,6 @@ export interface ApiStudentPayload {
   emergency_contact_phone?: string | null;
   source?: number | null;
   lead?: number | null;
-  branch?: number | null;
   assigned_counselor?: number | null;
   enrolled_at?: string | null;
   status?: ApiStudentStatus;
@@ -946,8 +980,6 @@ export interface ApiTeamsLicence {
 
 export interface ApiTeamsAccountLicence {
   id: number;
-  /** In use at another branch: no student details. */
-  other_branch: boolean;
   enrollment?: number;
   enrollment_status?: ApiEnrollmentStatus;
   lead?: number;
@@ -956,7 +988,6 @@ export interface ApiTeamsAccountLicence {
   email?: string | null;
   course_name?: string;
   batch_name?: string | null;
-  branch_name?: string | null;
   assigned_at?: string;
   assigned_by_name?: string | null;
   paused_at?: string | null;
@@ -967,9 +998,6 @@ export interface ApiTeamsAccountLicence {
 export interface ApiTeamsAccount {
   id: number;
   email: string;
-  /** Empty: any branch may give it. */
-  branch: number | null;
-  branch_name: string | null;
   is_active: boolean;
   state: ApiTeamsState;
   state_label: string;
@@ -981,9 +1009,6 @@ export interface ApiTeamsAccount {
 export interface ApiTeamsAccountParams {
   state?: ApiTeamsState;
   search?: string;
-  /** Accounts that can be given at this branch (its own and the shared ones). */
-  give_at?: number;
-  branch_id?: number;
 }
 
 export interface ApiTeamsSummary {
@@ -1005,10 +1030,9 @@ export interface ApiTeamsLicenceParams {
   enrollment?: number;
   batch?: number;
   student?: number;
-  branch_id?: number;
 }
 
-/** A lead found by phone number, from any branch. */
+/** A lead found by phone number. */
 export interface ApiPhoneMatch {
   id: number;
   reference_number: string;
@@ -1016,8 +1040,6 @@ export interface ApiPhoneMatch {
   phone: string | null;
   secondary_phone: string | null;
   email: string | null;
-  branch: number | null;
-  branch_name: string | null;
   counselor_name: string | null;
   status_name: string | null;
   is_converted: boolean;
@@ -1029,7 +1051,6 @@ export interface ApiPhoneMatch {
     course_name: string | null;
     stage: ApiEnquiryStage;
     stage_display: string;
-    branch_name: string | null;
   }[];
 }
 
@@ -1044,7 +1065,6 @@ export interface ApiVoiceNote {
   size_bytes: number;
   duration_seconds: number;
   note: string;
-  branch: number | null;
   created_by: number | null;
   created_by_name: string | null;
   created_at: string;
@@ -1076,6 +1096,8 @@ export interface ApiTimelineItem {
   enrollment: number | null;
   enquiry: number | null;
   voice_note: number | null;
+  /** The call's id when the call has a recording. */
+  call_recording?: number | null;
   amount: string | null;
   duration_seconds: number | null;
   before: Record<string, unknown> | null;
@@ -1094,7 +1116,6 @@ export interface ApiLeadImportOptions {
   default_status?: number;
   default_priority?: number;
   default_course?: number;
-  default_branch?: number;
   default_counselor?: number;
 }
 
@@ -1102,7 +1123,6 @@ export interface ApiLeadImportMatch {
   id: number;
   reference_number: string;
   full_name: string;
-  branch_name: string | null;
 }
 
 export interface ApiLeadImportRow {
@@ -1113,7 +1133,6 @@ export interface ApiLeadImportRow {
   phone: string;
   email: string;
   course: string;
-  branch: string;
   counselor: string;
   errors: string[];
   warnings: string[];

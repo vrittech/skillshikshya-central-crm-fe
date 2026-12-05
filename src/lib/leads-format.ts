@@ -109,6 +109,54 @@ export function isDueToday(iso: string | undefined): boolean {
   );
 }
 
+/* ------------------------------------------------ follow-up day and time */
+// A follow-up can be set for a day with no time. It is saved at 23:59:59
+// Nepal time that day (the backend's apps/lead/followup_time.py), so it is
+// due all day. A time picked on screen never has seconds.
+
+const NEPAL_OFFSET_MINUTES = 5 * 60 + 45;
+
+/** The Nepal date ("2026-12-03") and time ("15:30:00") of an ISO time. */
+function nepalParts(iso: string): { date: string; time: string } {
+  const shifted = new Date(new Date(iso).getTime() + NEPAL_OFFSET_MINUTES * 60_000).toISOString();
+  return { date: shifted.slice(0, 10), time: shifted.slice(11, 19) };
+}
+
+/** True for a follow-up set for a day with no time. */
+export function isAnyTime(iso: string | null | undefined): boolean {
+  if (!iso || isNaN(new Date(iso).getTime())) return false;
+  return nepalParts(iso).time === "23:59:59";
+}
+
+/** "3 Dec 2026" for a day with no time, else "3 Dec 2026, 3:00 pm". */
+export function formatDue(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return isAnyTime(iso) ? formatDate(iso) : formatDateTime(iso);
+}
+
+/** "Any time" for a day with no time, else "3:00 pm". */
+export function formatDueTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return isAnyTime(iso) ? "Any time" : formatTime(iso);
+}
+
+/** Date input ("2026-12-03") + optional time input ("15:30") → ISO in Nepal time. */
+export function followUpIso(date: string, time: string): string {
+  return time ? `${date}T${time}:00${NEPAL_OFFSET}` : `${date}T23:59:59${NEPAL_OFFSET}`;
+}
+
+/** 09:00 that day: the reminder for a follow-up with no time. */
+export function morningOf(date: string): string {
+  return `${date}T09:00:00${NEPAL_OFFSET}`;
+}
+
+/** ISO → values for the date and time inputs (time empty for a day with no time). */
+export function splitFollowUp(iso: string | null | undefined): { date: string; time: string } {
+  if (!iso || isNaN(new Date(iso).getTime())) return { date: "", time: "" };
+  const { date, time } = nepalParts(iso);
+  return { date, time: time === "23:59:59" ? "" : time.slice(0, 5) };
+}
+
 export function formatDuration(seconds: number | undefined): string {
   if (!seconds) return "—";
   const m = Math.floor(seconds / 60);

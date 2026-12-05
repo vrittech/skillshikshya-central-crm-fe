@@ -114,7 +114,6 @@ export default function BatchDetailPage() {
           <Fact label="Free seats">{batch.capacity == null ? "—" : (batch.seats_left ?? 0)}</Fact>
           <Fact label="Pending">{batch.waiting_count ?? 0}</Fact>
           <Fact label="Trainer">{batch.trainer || "—"}</Fact>
-          <Fact label="Branch">{batch.branch_name ?? "—"}</Fact>
         </div>
       </Card>
 

@@ -30,7 +30,6 @@ export interface BookingLead {
   id: number;
   reference_number: string;
   name: string;
-  branch_name: string;
 }
 
 /** A TidyCal team member who hosts bookings: a counselor. */

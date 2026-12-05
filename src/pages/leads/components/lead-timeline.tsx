@@ -1,26 +1,14 @@
-import {
-  Bell,
-  CalendarClock,
-  FileText,
-  GraduationCap,
-  Layers,
-  Mic,
-  MonitorSmartphone,
-  PhoneCall,
-  StickyNote,
-  UserRound,
-  Wallet,
-  Waypoints,
-} from "lucide-react";
+import { StickyNote } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLeadTimeline } from "@/hooks/use-voice-notes";
 import { changeText } from "@/lib/history-format";
-import { formatDateTime, formatDuration, formatNPR } from "@/lib/leads-format";
+import { formatDateTime, formatDue, formatDuration, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import type { ApiTimelineItem, ApiTimelineKind } from "@/types/leads-api";
-import { VoiceNotePlayer } from "./voice-notes";
+import { ICONS, TONES } from "./timeline-kinds";
+import { CallRecordingPlayer, VoiceNotePlayer } from "./voice-notes";
 
 const KINDS: { value: ApiTimelineKind; label: string }[] = [
   { value: "enquiry", label: "Enquiries" },
@@ -37,32 +25,6 @@ const KINDS: { value: ApiTimelineKind; label: string }[] = [
   { value: "lead", label: "Lead" },
 ];
 
-const ICONS: Record<ApiTimelineKind, React.ComponentType<{ className?: string }>> = {
-  lead: UserRound,
-  enquiry: Waypoints,
-  call: PhoneCall,
-  note: StickyNote,
-  follow_up: CalendarClock,
-  voice_note: Mic,
-  enrollment: GraduationCap,
-  batch: Layers,
-  money: Wallet,
-  teams: MonitorSmartphone,
-  reminder: Bell,
-  document: FileText,
-};
-
-const TONES: Partial<Record<ApiTimelineKind, string>> = {
-  enquiry: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-  call: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-  follow_up: "bg-brand-fixed-dim/25 text-brand-container",
-  voice_note: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
-  enrollment: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  batch: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  money: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  teams: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
-};
-
 function hasChanges(i: ApiTimelineItem) {
   return Object.keys(i.before ?? {}).length > 0 || Object.keys(i.after ?? {}).length > 0;
 }
@@ -74,7 +36,7 @@ function Row({ leadId, item: i, last }: { leadId: number; item: ApiTimelineItem;
   const facts = [
     i.amount != null && formatNPR(Number(i.amount)),
     i.kind === "call" && i.duration_seconds ? formatDuration(i.duration_seconds) : null,
-    due && `Due ${formatDateTime(due)}`,
+    due && `Due ${formatDue(due)}`,
   ].filter(Boolean);
 
   return (
@@ -109,6 +71,9 @@ function Row({ leadId, item: i, last }: { leadId: number; item: ApiTimelineItem;
         )}
         {i.voice_note != null && (
           <VoiceNotePlayer leadId={leadId} id={i.voice_note} seconds={i.duration_seconds} />
+        )}
+        {i.call_recording != null && (
+          <CallRecordingPlayer leadId={leadId} callId={i.call_recording} />
         )}
         {i.by && <p className="text-muted-foreground text-xs">By {i.by}</p>}
       </div>
@@ -149,7 +114,7 @@ export function LeadTimeline({ leadId }: { leadId: number }) {
         </div>
       )}
       {shown.length === 0 ? (
-        <p className="text-muted-foreground py-12 text-center text-sm">No history.</p>
+        <p className="text-muted-foreground py-12 text-center text-sm">No activity yet.</p>
       ) : (
         <ol className="relative">
           {shown.map((i, n) => (
