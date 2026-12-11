@@ -1,3 +1,4 @@
+
 import { FileAudio, MessageCircle, PhoneIncoming, PhoneOutgoing, Upload, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,18 +22,18 @@ const RECORDING_ACCEPT = "audio/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.webm";
 
 const DURATION_CHIPS = [
   { label: "30s", minutes: "0:30" },
-  { label: "1m", minutes: "1" },
-  { label: "2m", minutes: "2" },
-  { label: "5m", minutes: "5" },
-  { label: "10m", minutes: "10" },
-  { label: "15m", minutes: "15" },
+  { label: "1m", minutes: "1:00" },
+  { label: "2m", minutes: "2:00" },
+  { label: "5m", minutes: "5:00" },
+  { label: "10m", minutes: "10:00" },
+  { label: "15m", minutes: "15:00" },
 ];
 
 function sizeText(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Call length as typed: minutes, or minutes and seconds (lib/call-time.ts), with one-tap lengths. */
+/** Call length accepts MM:SS, decimal, explicit minutes/seconds, or total seconds. */
 export function DurationField({
   value,
   onChange,
@@ -45,6 +46,8 @@ export function DurationField({
   id?: string;
 }) {
   const seconds = parseCallTime(value);
+  const hasValue = value.trim().length > 0;
+
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
@@ -52,19 +55,34 @@ export function DurationField({
         id={id}
         inputMode="decimal"
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder="MM:SS (e.g. 4:19)"
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={hasValue && seconds == null}
+        aria-describedby={id ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
-      {value.trim() && (
-        <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
-        </p>
-      )}
+      <p
+        id={id ? `${id}-hint` : undefined}
+        className={cn(
+          "-mt-1 text-xs",
+          hasValue && seconds == null
+            ? "text-destructive"
+            : "text-muted-foreground",
+        )}
+      >
+        {hasValue && seconds == null
+          ? "Enter a valid duration, such as 4:19, 4.19, 4m19s, or 259."
+          : hasValue
+            ? `= ${formatDuration(seconds ?? 0)}`
+            : "Enter minutes and seconds (MM:SS), or total seconds."}
+      </p>
       <div className="flex flex-wrap gap-1.5">
         {DURATION_CHIPS.map((c) => (
-          <Chip key={c.label} active={value === c.minutes} onClick={() => onChange(value === c.minutes ? "" : c.minutes)}>
+          <Chip
+            key={c.label}
+            active={value === c.minutes}
+            onClick={() => onChange(value === c.minutes ? "" : c.minutes)}
+          >
             {c.label}
           </Chip>
         ))}

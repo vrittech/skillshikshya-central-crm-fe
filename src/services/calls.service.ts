@@ -1,3 +1,4 @@
+
 import { api } from "@/lib/api";
 import type { Paginated } from "@/types";
 import type { ApiCall, CallsFilters, CallsParams, CallsSummary } from "@/types/calls-api";
@@ -17,6 +18,13 @@ export const callsService = {
   },
   async summary(params: CallsFilters) {
     const { data } = await api.get<CallsSummary>("/calls/summary/", { params: clean(params) });
+    return data;
+  },
+  async export(params: CallsParams) {
+    const { data } = await api.get<Blob>("/calls/export/", {
+      params: clean(params),
+      responseType: "blob",
+    });
     return data;
   },
 };

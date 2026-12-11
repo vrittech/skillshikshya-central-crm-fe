@@ -1,18 +1,72 @@
+
 /**
- * A call's length as typed, in seconds. Minutes, then seconds after a dot,
- * colon or comma; one figure after it is tens of seconds, like a clock:
- *   "5" → 5 min, "1.5" / "1:5" / "1,5" → 1 min 50 sec, "1,30" → 1 min 30 sec,
- *   "1.05" → 1 min 5 sec, ":45" → 45 sec.
- * Empty is 0. null when it can't be read (letters, or 60 seconds or more).
+ * Parse call duration using the backend's duration rules.
+ *
+ * Supported formats:
+ * - "4:19"    -> 259 seconds
+ * - "4.19"    -> 259 seconds
+ * - "4m19s"   -> 259 seconds
+ * - "259"     -> 259 seconds
+ * - "7:89"    -> 509 seconds
+ * - "4:19:30" -> 15570 seconds
+ *
+ * Legacy formats:
+ * - "1,30" -> 1 minute 30 seconds
+ * - ":45"  -> 45 seconds
+ *
+ * A single digit after a dot is zero-padded:
+ * - "4.5" -> 245 seconds
+ *
+ * Empty input is 0. Invalid or negative input returns null.
  */
 export function parseCallTime(text: string): number | null {
-  const typed = text.trim();
-  if (!typed) return 0;
-  const match = /^(\d{0,3})\s*(?:[.:,]\s*(\d{0,2}))?$/.exec(typed);
-  if (!match || !/\d/.test(typed)) return null;
-  const minutes = Number(match[1] || 0);
-  const after = match[2] ?? "";
-  const seconds = after.length === 1 ? Number(after) * 10 : Number(after || 0);
-  if (seconds > 59) return null;
-  return minutes * 60 + seconds;
+  const value = text.trim().toLowerCase();
+
+  if (!value) return 0;
+
+  // Hours:Minutes:Seconds or Minutes:Seconds.
+  if (value.includes(":")) {
+    if (value.startsWith(":") && /^:\d+$/.test(value)) {
+      return Number(value.slice(1));
+    }
+
+    const parts = value.split(":");
+
+    if (parts.length === 2 && parts.every((part) => /^\d+$/.test(part))) {
+      return Number(parts[0]) * 60 + Number(parts[1]);
+    }
+
+    if (parts.length === 3 && parts.every((part) => /^\d+$/.test(part))) {
+      return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
+    }
+
+    return null;
+  }
+
+  // Minutes.Seconds or Minutes,Seconds.
+  if (value.includes(".") || value.includes(",")) {
+    const parts = value.split(/[.,]/);
+
+    if (parts.length !== 2 || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1])) {
+      return null;
+    }
+
+    if (parts[1].length > 2) return null;
+    const seconds = Number(parts[1].padStart(2, "0"));
+    return Number(parts[0]) * 60 + seconds;
+  }
+
+  // Explicit minutes and seconds.
+  const explicitMatch = /^(\d*)m(\d*)s$/.exec(value);
+
+  if (explicitMatch) {
+    return Number(explicitMatch[1] || 0) * 60 + Number(explicitMatch[2] || 0);
+  }
+
+  // Plain integers represent seconds, matching the backend.
+  if (/^\d+$/.test(value)) {
+    return Number(value);
+  }
+
+  return null;
 }
