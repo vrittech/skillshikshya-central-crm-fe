@@ -42,7 +42,7 @@ export function AppHeader({ onMenuClick }: { onMenuClick: () => void }) {
         <Logo markOnly className="text-primary-600 h-8 md:hidden" />
         <p className="hidden truncate text-2xl font-semibold text-neutral-700 md:block">
           {greeting(now.getHours())}
-          {firstName ? `, ${firstName}` : ""} 👋
+          {firstName ? `, ${firstName}` : ""}!
         </p>
       </div>
 

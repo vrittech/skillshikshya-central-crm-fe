@@ -1,3 +1,4 @@
+
 import {
   keepPreviousData,
   useMutation,
@@ -416,6 +417,7 @@ export function useAddCall(
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
+      void qc.invalidateQueries({ queryKey: ["call-minutes", "me"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
     },
