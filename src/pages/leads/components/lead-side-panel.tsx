@@ -35,11 +35,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { LeadPresence } from "@/components/live/presence";
 import { useShowLead } from "@/lib/live/presence";
 import { useRole } from "@/context/role";
-import { useBringBack, useLead, useLeadEnrollments } from "@/hooks/use-leads";
+import { useBringBack, useLead, useLeadEnrollments, useUpdateLead } from "@/hooks/use-leads";
 import {
   formatDate,
   formatDateTime,
@@ -77,6 +79,24 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Heading({ children }: { children: React.ReactNode }) {
   return <h3 className="font-headline mb-2 text-sm font-semibold">{children}</h3>;
+}
+
+/** Turn Visited office on or off right here: on makes the lead a Walk-in. */
+function VisitedOfficeSwitch({ leadId, visited }: { leadId: number; visited: boolean }) {
+  const update = useUpdateLead();
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+      <Label htmlFor="panel-visited-office" className="inline-flex items-center gap-2">
+        <Building2 className="text-muted-foreground size-4" /> Visited office
+      </Label>
+      <Switch
+        id="panel-visited-office"
+        checked={visited}
+        disabled={update.isPending}
+        onCheckedChange={(on) => update.mutate({ id: leadId, payload: { visited_office: on } })}
+      />
+    </div>
+  );
 }
 
 /** A student's money across their open enrollments: what to receive, paid and left. */
@@ -361,6 +381,10 @@ export function LeadSidePanel({
                       </Button>
                     )}
               </div>
+
+              {can("leads.edit") && lead.apiId != null && (
+                <VisitedOfficeSwitch leadId={lead.apiId} visited={!!lead.visitedOffice} />
+              )}
 
               {lead.isConverted && lead.apiId != null && can("payment.view") && <MoneyStrip leadId={lead.apiId} />}
 

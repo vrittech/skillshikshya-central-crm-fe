@@ -1,4 +1,4 @@
-import { ArrowRightLeft, ChevronDown, ChevronLeft, ChevronRight, Download, Mail, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowDownUp, ArrowRightLeft, ChevronDown, ChevronLeft, ChevronRight, Download, Mail, Plus, Trash2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isOrigin } from "@/lib/lead-origin";
@@ -61,7 +61,13 @@ import { cn } from "@/lib/utils";
 import { leadsService } from "@/services/leads.service";
 import type { LeadListItem } from "@/types/leads";
 import type { ApiLeadFileType } from "@/types/leads-api";
-import { ACTIVITY_ORDERING, useActivityView } from "./components/activity-view";
+import {
+  ACTIVITY_ORDERING,
+  ANY_ACTIVITY_ORDERING,
+  type LeadSort,
+  useActivityView,
+  useLeadSort,
+} from "./components/activity-view";
 import { LeadActionDialogs, type LeadAction, type LeadActionTarget } from "./components/lead-action-dialogs";
 import { TransferDialog } from "./components/transfer-dialog";
 import { EmailComposer } from "./components/email-composer";
@@ -141,17 +147,13 @@ export default function LeadsPage() {
     [statusesQ.data, sourcesQ.data, prioritiesQ.data, coursesQ.data, usersQ.data],
   );
 
-  // Responded: newest first by the Last activity column (Call or Other).
+  // Responded: the Last activity column shows the last call or the last other change.
   const [view, pickView] = useActivityView();
-  // An action's tab: the newest marked first.
+  // Each tab sorts newest first (an action's tab: newest marked) or by last activity.
+  const [sort, pickSort] = useLeadSort(tab);
+  const newest = setAside ? "-parked_at" : openAction ? "-action_at" : "-created_at";
   const ordering =
-    tab === "responded"
-      ? ACTIVITY_ORDERING[view]
-      : setAside
-        ? "-parked_at"
-        : openAction
-          ? "-action_at"
-          : "-created_at";
+    sort === "activity" ? (tab === "responded" ? ACTIVITY_ORDERING[view] : ANY_ACTIVITY_ORDERING) : newest;
   // What each person sees is decided by the backend.
   const { items, count, isLoading } = useLeadsList(filters, page, pageSize, ordering, tab);
   const tabCounts = useLeadCounts(
@@ -343,7 +345,29 @@ export default function LeadsPage() {
           ))}
         </div>
         <div className="border-b p-4">
-          <LeadFilters value={filters} onChange={updateFilters} options={options} />
+          <LeadFilters
+            value={filters}
+            onChange={updateFilters}
+            options={options}
+            sort={
+              <Select
+                value={sort}
+                onValueChange={(v) => {
+                  pickSort(v as LeadSort);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Sort" className="h-9 w-auto shrink-0 gap-2 rounded-full">
+                  <ArrowDownUp className="size-4 opacity-60" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">Newest first</SelectItem>
+                  <SelectItem value="activity">Last activity</SelectItem>
+                </SelectContent>
+              </Select>
+            }
+          />
         </div>
 
         {selected.size > 0 && (
@@ -434,6 +458,7 @@ export default function LeadsPage() {
               setActionId(id);
               setAction(a);
             }}
+            showActivity={tab === "responded" || sort === "activity"}
             view={view}
             onView={(v) => {
               pickView(v);
