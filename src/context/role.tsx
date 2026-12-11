@@ -29,6 +29,7 @@ export type Capability =
   | "leads.export"
   | "enrollment.create"
   | "enrollment.manage"
+  | "certificates.issue_early"
   | "payment.record"
   | "payment.manage"
   | "money.adjust"
@@ -83,6 +84,7 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "leads.export": "lead.export_lead",
   "enrollment.create": "lead.add_enrollment",
   "enrollment.manage": "lead.change_enrollment",
+  "certificates.issue_early": "course.issue_early",
   "payment.record": "lead.add_payment",
   "payment.manage": "lead.change_payment",
   "money.adjust": "lead.add_adjustment",
