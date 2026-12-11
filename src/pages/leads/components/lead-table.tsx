@@ -59,6 +59,8 @@ interface Props {
   onToggleAll: () => void;
   onOpen: (id: string) => void;
   onAction: (action: LeadAction, id: string) => void;
+  /** Show the Last activity column (Responded, or sorted by last activity). */
+  showActivity: boolean;
   /** Responded: what the Last activity column shows, and the list's sort. */
   view: ActivityView;
   onView: (view: ActivityView) => void;
@@ -124,9 +126,20 @@ function LastActivityHead({ view, onView }: { view: ActivityView; onView: (v: Ac
   );
 }
 
-/** When the last call was made, or when anything else last changed on the lead. */
-function LastActivity({ lead, view }: { lead: LeadListItem; view: ActivityView }) {
-  const at = view === "call" ? lead.lastCallAt : lead.lastActivityAt;
+/** The newer of two times (ISO strings), or the one there is. */
+function newer(a?: string, b?: string) {
+  if (!a || !b) return a ?? b;
+  return new Date(a) >= new Date(b) ? a : b;
+}
+
+/** When the last call was made, when anything else last changed on the lead, or ("any") whichever is newer. */
+function LastActivity({ lead, view }: { lead: LeadListItem; view: ActivityView | "any" }) {
+  const at =
+    view === "call"
+      ? lead.lastCallAt
+      : view === "other"
+        ? lead.lastActivityAt
+        : newer(lead.lastCallAt, lead.lastActivityAt);
   if (!at) {
     return <span className="text-muted-foreground text-sm">{view === "call" ? "No call made" : "No activity"}</span>;
   }
@@ -264,6 +277,7 @@ function AsideRow({
   selected,
   open,
   canBringBack,
+  showActivity,
   onToggle,
   onOpen,
 }: {
@@ -271,6 +285,7 @@ function AsideRow({
   selected: boolean;
   open: boolean;
   canBringBack: boolean;
+  showActivity: boolean;
   onToggle: (id: string) => void;
   onOpen: (id: string) => void;
 }) {
@@ -342,6 +357,11 @@ function AsideRow({
       <TableCell>
         <Arrived at={lead.createdAt} />
       </TableCell>
+      {showActivity && (
+        <TableCell>
+          <LastActivity lead={lead} view="any" />
+        </TableCell>
+      )}
       <TableCell className="whitespace-normal">
         {lead.deadAt ? (
           <>
@@ -385,14 +405,15 @@ export function LeadTable({
   onOpen,
   onAction,
   can,
+  showActivity,
   view,
   onView,
 }: Props) {
   const navigate = useNavigate();
   const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id));
-  const columns = tab === "new" ? 6 : 7;
   // Off New and Responded until brought back.
   const aside = tab === "dead" || action?.kind === "not_interested" || action?.kind === "next_batch";
+  const columns = (aside ? 7 : 6) + (showActivity ? 1 : 0);
   const counselorsQ = useCounselors("", can.assign);
   const counselorOptions = useMemo(
     () => (counselorsQ.data?.results ?? []).map((u) => ({ value: String(u.id), label: u.name })),
@@ -420,6 +441,7 @@ export function LeadTable({
                 <TableHead>Source</TableHead>
                 <TableHead>Contact</TableHead>
                 <TableHead>Arrived</TableHead>
+                {showActivity && <TableHead>Last activity</TableHead>}
                 <TableHead>{tab === "dead" ? "Reason" : "Moved"}</TableHead>
               </>
             ) : (
@@ -427,9 +449,9 @@ export function LeadTable({
                 <TableHead>Lead</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Counselor</TableHead>
-                {tab === "responded" && (
+                {showActivity && (
                   <TableHead>
-                    <LastActivityHead view={view} onView={onView} />
+                    {tab === "responded" ? <LastActivityHead view={view} onView={onView} /> : "Last activity"}
                   </TableHead>
                 )}
                 <TableHead>{tab === "new" ? "Arrived" : "Next follow-up"}</TableHead>
@@ -456,6 +478,7 @@ export function LeadTable({
                 selected={selected.has(lead.id)}
                 open={openId === lead.id}
                 canBringBack={can.edit}
+                showActivity={showActivity}
                 onToggle={onToggle}
                 onOpen={onOpen}
               />
@@ -586,9 +609,9 @@ export function LeadTable({
                   </TableCell>
                 )}
 
-                {tab === "responded" && (
+                {showActivity && (
                   <TableCell>
-                    <LastActivity lead={lead} view={view} />
+                    <LastActivity lead={lead} view={tab === "responded" ? view : "any"} />
                   </TableCell>
                 )}
                 <TableCell>

@@ -70,6 +70,8 @@ interface Props {
   value: LeadFilterState;
   onChange: (next: LeadFilterState) => void;
   options: LeadFilterOptions;
+  /** The list's sort control, shown at the end of the first row. */
+  sort?: React.ReactNode;
 }
 
 /** How many filters (search aside) differ from the defaults. */
@@ -187,7 +189,7 @@ function FilterToggle({
  * Search and the date filters on top, every other filter below. Both rows
  * wrap onto more lines, so nothing scrolls sideways.
  */
-export function LeadFilters({ value, onChange, options }: Props) {
+export function LeadFilters({ value, onChange, options, sort }: Props) {
   const set = <K extends keyof LeadFilterState>(key: K, v: LeadFilterState[K]) =>
     onChange({ ...value, [key]: v });
   const activeCount = activeFilterCount(value);
@@ -207,6 +209,7 @@ export function LeadFilters({ value, onChange, options }: Props) {
         <FilterDate label="Created on" value={value.createdDate} onChange={(v) => set("createdDate", v)} />
         <FilterDate label="From" value={value.dateFrom} max={value.dateTo || undefined} onChange={(v) => set("dateFrom", v)} />
         <FilterDate label="To" value={value.dateTo} min={value.dateFrom || undefined} onChange={(v) => set("dateTo", v)} />
+        {sort}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
