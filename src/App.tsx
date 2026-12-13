@@ -24,6 +24,7 @@ import LeadFormPage from "@/pages/leads/lead-form";
 import { HomeRoute, LeadDetailRoute, LeadsRoute } from "@/pages/organizations/by-workspace";
 import ExpensesPage from "@/pages/expenses";
 import MentorsPage from "@/pages/mentors";
+import TasksPage from "@/pages/tasks";
 import MoneyPage from "@/pages/money";
 import TrainingsPage from "@/pages/trainings";
 import VisitsPage from "@/pages/visits";
@@ -67,6 +68,7 @@ export default function App() {
           <Route path="/visits" element={<RequireCaps caps="visits.view"><VisitsPage /></RequireCaps>} />
           <Route path="/trainings" element={<RequireCaps caps="trainings.view"><TrainingsPage /></RequireCaps>} />
           <Route path="/mentors" element={<RequireCaps caps="mentors.view"><MentorsPage /></RequireCaps>} />
+          <Route path="/tasks" element={<TasksPage />} />
           <Route path="/expenses" element={<RequireCaps caps="expenses.view"><ExpensesPage /></RequireCaps>} />
           <Route path="/money" element={<RequireCaps caps="trainings.view"><MoneyPage /></RequireCaps>} />
           <Route path="/leads/:id" element={<RequireCaps caps="leads.view"><LeadDetailRoute /></RequireCaps>} />

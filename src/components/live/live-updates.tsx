@@ -32,7 +32,10 @@ const LISTS: Record<string, string[]> = {
     "payment-accounts",
     "email-templates",
   ],
-  user: ["users"],
+  user: ["users", "task-people"],
+  // Bucket list: the same in every workspace.
+  task: ["tasks", "task", "task-buckets"],
+  task_config: ["task-buckets", "task-labels", "tasks"],
 };
 
 /** Kinds that show on a lead's own page. */
