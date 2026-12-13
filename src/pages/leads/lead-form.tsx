@@ -46,7 +46,7 @@ import { blockNonPhoneInput, cleanPhoneInput } from "@/lib/phone";
 import { phoneMatchOf } from "@/lib/phone-match";
 import { cn } from "@/lib/utils";
 import type { ApiPhoneMatch } from "@/types/leads-api";
-import { PhoneMatchBox } from "./components/phone-match";
+import { ExistingLeadButtons, PhoneMatchBox, useExistingLead } from "./components/phone-match";
 import {
   EMPTY_LEAD_FORM as EMPTY,
   hasContact,
@@ -501,11 +501,19 @@ export default function LeadFormPage() {
   }, [phoneQ.data, secondPhoneQ.data, refusedMatches]);
   const pickedCourses = useMemo(
     () =>
-      [...new Set([form.primary_course, ...form.additional_courses].filter(Boolean).map(Number))].filter(
-        Number.isFinite,
-      ),
-    [form.primary_course, form.additional_courses],
+      [...new Set([form.primary_course, ...form.additional_courses].filter(Boolean))]
+        .map((v) => ({ id: Number(v), label: v === form.primary_course ? labels.course : (courseLabels[v] ?? v) }))
+        .filter((c) => Number.isFinite(c.id)),
+    [form.primary_course, form.additional_courses, labels.course, courseLabels],
   );
+  // Already a lead: the form goes on that lead instead (new enquiries, the typed details).
+  const existingLead = useExistingLead({
+    matches: editing ? [] : phoneMatches,
+    typed: form,
+    courses: pickedCourses,
+    source: form.source ? Number(form.source) : null,
+    onDone: (leadId) => navigate(`/leads/${leadId}`),
+  });
 
   function save(allowDuplicatePhone = false) {
     if (!hasContact(form)) {
@@ -638,10 +646,25 @@ export default function LeadFormPage() {
           <div className="sm:col-span-2">
             <PhoneMatchBox
               matches={phoneMatches}
-              courses={pickedCourses}
-              creating={!editing}
-              saving={saving}
-              onSaveAnyway={() => save(true)}
+              existing={editing ? undefined : existingLead}
+              coursePicker={
+                <Combobox
+                  value={form.primary_course}
+                  onChange={onPickCourse}
+                  options={opts.courses}
+                  placeholder="Select course"
+                  searchPlaceholder="Search courses…"
+                  emptyText="No courses found."
+                  onSearchChange={setCourseSearch}
+                  loading={coursesQ.isFetching}
+                  selectedLabel={labels.course}
+                />
+              }
+              actions={
+                editing ? undefined : (
+                  <ExistingLeadButtons existing={existingLead} saving={saving} onSaveNew={() => save(true)} />
+                )
+              }
             />
           </div>
         )}
