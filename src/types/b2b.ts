@@ -75,6 +75,8 @@ export interface ApiVisit {
   /** The training this was a session of. */
   training: number | null;
   training_title: string | null;
+  /** Expenses linked to the visit (riders' fuel…). */
+  expense_total?: string;
   created_by_name: string | null;
   created_at: string;
 }
@@ -148,6 +150,10 @@ export interface ApiTraining {
   mentor_cost: string;
   mentor_paid: string;
   mentor_to_pay: string;
+  /** The training's expenses (trip, food…), any status. */
+  expenses?: string;
+  expenses_to_pay?: string;
+  /** Before VAT, less mentors and expenses. */
   margin: string;
   /** In-house mentors' hours × rate, inside mentor_cost. */
   in_house_estimate?: string;
@@ -184,6 +190,8 @@ export interface ApiTrainingSummary {
   mentor_paid: string;
   mentor_to_pay: string;
   in_house_estimate: string;
+  expenses?: string;
+  expenses_to_pay?: string;
   margin: string;
   by_status: Record<TrainingStatus, number>;
 }
@@ -272,4 +280,94 @@ export interface ApiMentorCostSummary {
   to_pay: string;
   in_house_estimate: string;
   cost: string;
+}
+
+/* ---------------------------------------------------------------- expenses */
+
+export type ExpenseCategory =
+  | "sponsorship"
+  | "travel"
+  | "fuel"
+  | "food"
+  | "stay"
+  | "software"
+  | "marketing"
+  | "other";
+
+export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string }[] = [
+  { value: "sponsorship", label: "Sponsorship" },
+  { value: "travel", label: "Travel" },
+  { value: "fuel", label: "Fuel" },
+  { value: "food", label: "Food" },
+  { value: "stay", label: "Stay" },
+  { value: "software", label: "Software" },
+  { value: "marketing", label: "Marketing" },
+  { value: "other", label: "Other" },
+];
+
+export type ExpenseStatus = "to_pay" | "paid";
+
+/** Money spent: a sponsorship, a trip, fuel, CapCut IDs… On an organization, a training or a visit, or none. */
+export interface ApiExpense {
+  id: number;
+  date: string;
+  category: ExpenseCategory;
+  category_label: string;
+  title: string;
+  amount: string;
+  lead: number | null;
+  lead_name: string | null;
+  training: number | null;
+  training_title: string | null;
+  visit: number | null;
+  visit_date: string | null;
+  vendor: string;
+  spent_by: number | null;
+  spent_by_name: string | null;
+  status: ExpenseStatus;
+  paid_on: string | null;
+  account: number | null;
+  account_name: string | null;
+  note: string;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+export interface ExpenseInput {
+  date: string;
+  category: ExpenseCategory;
+  title: string;
+  amount: string;
+  lead: number | null;
+  training: number | null;
+  visit: number | null;
+  vendor: string;
+  spent_by: number | null;
+  status: ExpenseStatus;
+  paid_on: string | null;
+  account: number | null;
+  note: string;
+}
+
+export interface ApiExpenseSummary {
+  count: number;
+  total: string;
+  paid: string;
+  to_pay: string;
+  by_category: Record<ExpenseCategory, string>;
+}
+
+/** Money in and out for a period, and what is still owed (GET /money/summary/). */
+export interface ApiMoneySummary {
+  received: string;
+  tds: string;
+  mentor_paid: string;
+  expenses_paid: string;
+  net: string;
+  expenses_by_category: Record<ExpenseCategory, string>;
+  owed_to_us: string;
+  mentors_to_pay: string;
+  expenses_to_pay: string;
+  trainings: { count: number; total: string; margin: string };
+  months: { month: string; received: string; spent: string }[];
 }

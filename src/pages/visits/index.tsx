@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRole } from "@/context/role";
 import { useVisitSummary, useVisits } from "@/hooks/use-b2b-work";
-import { thisMonth, visitKindLabel, visitModeLabel } from "@/lib/b2b";
+import { money, thisMonth, visitKindLabel, visitModeLabel } from "@/lib/b2b";
 import { formatDate } from "@/lib/leads-format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
@@ -160,7 +160,12 @@ export default function VisitsPage() {
                     </p>
                   </TableCell>
                   <TableCell className="max-w-44 text-sm whitespace-normal">{v.team_names.join(", ") || "—"}</TableCell>
-                  <TableCell className="text-sm">{v.rider_names.join(", ") || "—"}</TableCell>
+                  <TableCell className="text-sm">
+                    {v.rider_names.join(", ") || "—"}
+                    {Number(v.expense_total ?? 0) > 0 && (
+                      <p className="text-muted-foreground text-xs tabular-nums">Spent {money(v.expense_total)}</p>
+                    )}
+                  </TableCell>
                   <TableCell className="text-muted-foreground max-w-80 text-sm whitespace-normal">
                     <span className="line-clamp-2" title={v.notes}>
                       {v.notes || "—"}
