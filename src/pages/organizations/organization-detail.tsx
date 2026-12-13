@@ -54,6 +54,7 @@ import { ContactDialog } from "./contact-dialog";
 import { OrganizationFormDialog } from "./organization-form-dialog";
 import { targetOf } from "./org-helpers";
 import { StageSelect } from "./parts";
+import { TrainingsSection, VisitsSection } from "./work-sections";
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -317,6 +318,9 @@ export default function OrganizationDetailPage() {
               </ul>
             )}
           </Section>
+
+          {can("trainings.view") && <TrainingsSection org={org} />}
+          {can("visits.view") && <VisitsSection org={org} />}
 
           <Section title="Activity">
             <LeadTimeline leadId={numId} />

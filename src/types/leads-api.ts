@@ -188,6 +188,10 @@ export interface ApiLead {
   contacts_count?: number;
   /** Lead list only: the first contact person. */
   first_contact?: ApiFirstContact | null;
+  /** Lead list only (B2B): visits, the newest visit's date, trainings not cancelled. */
+  visits_count?: number;
+  last_visit_at?: string | null;
+  trainings_count?: number;
   /** Lead list only: the newest email to the lead (sent or on its way). */
   last_emailed_at?: string | null;
   enrollment_summary?: ApiEnrollmentSummary | null;
@@ -1208,7 +1212,11 @@ export type ApiTimelineKind =
   | "document"
   | "email"
   /** B2B: a contact person added, changed or removed. */
-  | "contact";
+  | "contact"
+  /** B2B: a visit (meeting, workshop, MOU…). */
+  | "visit"
+  /** B2B: a training sold to the organization. */
+  | "training";
 
 /** One row of a lead's full history (GET /leads/{id}/timeline/). */
 export interface ApiTimelineItem {

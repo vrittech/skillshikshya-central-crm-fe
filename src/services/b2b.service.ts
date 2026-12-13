@@ -1,6 +1,24 @@
 import { api } from "@/lib/api";
 import type { Paginated } from "@/types";
-import type { ApiLeadContact, ApiSector, ApiStageCount, LeadContactInput } from "@/types/b2b";
+import type {
+  ApiLeadContact,
+  ApiMentor,
+  ApiMentorCost,
+  ApiMentorCostSummary,
+  ApiSector,
+  ApiStageCount,
+  ApiTraining,
+  ApiTrainingPayment,
+  ApiTrainingSummary,
+  ApiVisit,
+  ApiVisitSummary,
+  LeadContactInput,
+  MentorCostInput,
+  MentorInput,
+  TrainingInput,
+  TrainingPaymentInput,
+  VisitInput,
+} from "@/types/b2b";
 import type { ApiPhoneMatch } from "@/types/leads-api";
 import { crud } from "./lead-config.service";
 import type { LeadListParams } from "./leads.service";
@@ -40,6 +58,82 @@ export const b2bLeadsService = {
   /** Organizations per stage, with the list's filters. */
   async stageCounts(params: LeadListParams) {
     const { data } = await api.get<ApiStageCount[]>("/leads/stage-counts/", { params });
+    return data;
+  },
+};
+
+/* ------------------------------------------------------------ part 2 */
+
+type Params = Record<string, string | number | boolean | undefined | null>;
+const clean = (p: Params) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+
+function resource<T, I>(base: string) {
+  return {
+    async list(params: Params = {}) {
+      const { data } = await api.get<Paginated<T>>(base, { params: clean(params) });
+      return data;
+    },
+    async get(id: number) {
+      const { data } = await api.get<T>(`${base}${id}/`);
+      return data;
+    },
+    async create(body: I) {
+      const { data } = await api.post<T>(base, body);
+      return data;
+    },
+    async update(id: number, body: Partial<I>) {
+      const { data } = await api.patch<T>(`${base}${id}/`, body);
+      return data;
+    },
+    async remove(id: number) {
+      await api.delete(`${base}${id}/`);
+    },
+  };
+}
+
+export const visitsService = {
+  ...resource<ApiVisit, VisitInput>("/visits/"),
+  async summary(params: Params = {}) {
+    const { data } = await api.get<ApiVisitSummary>("/visits/summary/", { params: clean(params) });
+    return data;
+  },
+};
+
+export const trainingsService = {
+  ...resource<ApiTraining, TrainingInput>("/trainings/"),
+  async summary(params: Params = {}) {
+    const { data } = await api.get<ApiTrainingSummary>("/trainings/summary/", { params: clean(params) });
+    return data;
+  },
+};
+
+const paymentsBase = (trainingId: number) => `/trainings/${trainingId}/payments/`;
+
+/** Money received for one training. */
+export const trainingPaymentsService = {
+  async list(trainingId: number) {
+    const { data } = await api.get<Paginated<ApiTrainingPayment> | ApiTrainingPayment[]>(paymentsBase(trainingId));
+    return Array.isArray(data) ? data : data.results;
+  },
+  async add(trainingId: number, body: TrainingPaymentInput) {
+    const { data } = await api.post<ApiTrainingPayment>(paymentsBase(trainingId), body);
+    return data;
+  },
+  async update(trainingId: number, id: number, body: Partial<TrainingPaymentInput>) {
+    const { data } = await api.patch<ApiTrainingPayment>(`${paymentsBase(trainingId)}${id}/`, body);
+    return data;
+  },
+  async remove(trainingId: number, id: number) {
+    await api.delete(`${paymentsBase(trainingId)}${id}/`);
+  },
+};
+
+export const mentorsService = resource<ApiMentor, MentorInput>("/mentors/");
+
+export const mentorCostsService = {
+  ...resource<ApiMentorCost, MentorCostInput>("/mentor-costs/"),
+  async summary(params: Params = {}) {
+    const { data } = await api.get<ApiMentorCostSummary>("/mentor-costs/summary/", { params: clean(params) });
     return data;
   },
 };

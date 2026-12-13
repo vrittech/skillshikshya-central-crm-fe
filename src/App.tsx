@@ -22,6 +22,9 @@ import LedgerPage from "@/pages/ledger";
 import PaymentsPage from "@/pages/payments";
 import LeadFormPage from "@/pages/leads/lead-form";
 import { HomeRoute, LeadDetailRoute, LeadsRoute } from "@/pages/organizations/by-workspace";
+import MentorsPage from "@/pages/mentors";
+import TrainingsPage from "@/pages/trainings";
+import VisitsPage from "@/pages/visits";
 import RecycleBinPage from "@/pages/leads/recycle-bin";
 import EmailTemplatesPage from "@/pages/email-templates";
 import LoginPage from "@/pages/login";
@@ -58,6 +61,10 @@ export default function App() {
           <Route path="/email-templates" element={<RequireCaps caps="email.templates.view"><EmailTemplatesPage /></RequireCaps>} />
           <Route path="/leads/email-templates" element={<Navigate to="/email-templates" replace />} />
           <Route path="/ledger" element={<RequireCaps caps="leads.view"><LedgerPage /></RequireCaps>} />
+          {/* B2B */}
+          <Route path="/visits" element={<RequireCaps caps="visits.view"><VisitsPage /></RequireCaps>} />
+          <Route path="/trainings" element={<RequireCaps caps="trainings.view"><TrainingsPage /></RequireCaps>} />
+          <Route path="/mentors" element={<RequireCaps caps="mentors.view"><MentorsPage /></RequireCaps>} />
           <Route path="/leads/:id" element={<RequireCaps caps="leads.view"><LeadDetailRoute /></RequireCaps>} />
           <Route path="/leads/:id/edit" element={<RequireCaps caps="leads.view"><LeadFormPage /></RequireCaps>} />
 

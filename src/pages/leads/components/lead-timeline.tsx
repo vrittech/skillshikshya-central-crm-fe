@@ -17,6 +17,8 @@ const KINDS: { value: ApiTimelineKind; label: string }[] = [
   { value: "call", label: "Calls" },
   { value: "email", label: "Emails" },
   { value: "contact", label: "Contact people" },
+  { value: "visit", label: "Visits" },
+  { value: "training", label: "Trainings" },
   { value: "note", label: "Notes" },
   { value: "follow_up", label: "Follow-ups" },
   { value: "voice_note", label: "Voice notes" },
@@ -100,6 +102,14 @@ function Row({
         {i.detail && <p className="text-muted-foreground text-sm">{i.detail}</p>}
         {isEdit(i) ? (
           <EditedFields before={i.before ?? {}} after={i.after ?? {}} />
+        ) : i.kind === "visit" && Object.keys(i.before ?? {}).length === 0 ? (
+          // A visit as it was added: what it was, not "— → …". The date is the item's time.
+          <p className="text-muted-foreground text-xs">
+            {Object.entries(i.after ?? {})
+              .filter(([key, v]) => key !== "Date" && v != null && v !== "")
+              .map(([key, v]) => `${key}: ${String(v)}`)
+              .join(" · ")}
+          </p>
         ) : (
           i.kind !== "follow_up" &&
           hasChanges(i) && <p className="text-muted-foreground text-xs">{changeText(i.before ?? {}, i.after ?? {})}</p>

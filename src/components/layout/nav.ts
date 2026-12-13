@@ -12,9 +12,11 @@ import {
   Laptop,
   Layers,
   LayoutDashboard,
+  MapPin,
   Mail,
   PhoneCall,
   PiggyBank,
+  Presentation,
   Settings,
   ShieldCheck,
   Timer,
@@ -104,9 +106,17 @@ export const b2bNavGroups: NavGroup[] = [
     label: "Sales",
     items: [
       { to: "/leads", label: "Organizations", icon: Building2, cap: "leads.view" },
+      { to: "/visits", label: "Visits", icon: MapPin, cap: "visits.view" },
       { to: "/follow-ups", label: "Follow-ups", icon: CalendarClock, cap: "followups.view" },
       { to: "/calls", label: "Calls", icon: PhoneCall, cap: "calls.view" },
       { to: "/call-minutes", label: "Call minutes", icon: Timer, cap: "minutes.view" },
+    ],
+  },
+  {
+    label: "Money",
+    items: [
+      { to: "/trainings", label: "Trainings", icon: Presentation, cap: "trainings.view" },
+      { to: "/mentors", label: "Mentors", icon: Handshake, cap: "mentors.view" },
     ],
   },
   {

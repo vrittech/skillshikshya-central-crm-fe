@@ -56,7 +56,20 @@ export type Capability =
   | "batches.view"
   | "teams.view"
   | "email.templates.view"
-  | "roles.view";
+  | "roles.view"
+  // B2B: visits, trainings (with their payments and mentor costs) and mentors.
+  | "visits.view"
+  | "visits.add"
+  | "visits.edit"
+  | "visits.delete"
+  | "trainings.view"
+  | "trainings.add"
+  | "trainings.edit"
+  | "trainings.delete"
+  | "mentors.view"
+  | "mentors.add"
+  | "mentors.edit"
+  | "mentors.delete";
 
 /**
  * The server permission each capability follows. "staff" means staff
@@ -112,6 +125,19 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "teams.view": "lead.view_teamsaccount",
   "email.templates.view": "lead.view_emailtemplate",
   "roles.view": "staff",
+  "visits.view": "lead.view_visit",
+  "visits.add": "lead.add_visit",
+  "visits.edit": "lead.change_visit",
+  "visits.delete": "lead.delete_visit",
+  "trainings.view": "lead.view_training",
+  "trainings.add": "lead.add_training",
+  // Payments received and mentor costs are part of the training.
+  "trainings.edit": "lead.change_training",
+  "trainings.delete": "lead.delete_training",
+  "mentors.view": "lead.view_mentor",
+  "mentors.add": "lead.add_mentor",
+  "mentors.edit": "lead.change_mentor",
+  "mentors.delete": "lead.delete_mentor",
 };
 
 interface RoleState {
