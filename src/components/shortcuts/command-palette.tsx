@@ -56,7 +56,7 @@ export function CommandPalette({
   const searchLeads = open && can("leads.view") && debounced.length >= 2;
   const leads = useQuery({
     queryKey: ["command-palette", "leads", debounced],
-    queryFn: () => leadsService.list({ search: debounced, page_size: 6 }),
+    queryFn: () => leadsService.list({ search: debounced, page_size: 6, with_students: true }),
     enabled: searchLeads,
     staleTime: 30_000,
   });
@@ -90,7 +90,9 @@ export function CommandPalette({
                   >
                     <UserRound />
                     <span className="truncate">{l.full_name || l.username || l.phone || l.reference_number}</span>
-                    <span className="text-muted-foreground ml-auto shrink-0 text-xs">{l.phone}</span>
+                    <span className="text-muted-foreground ml-auto shrink-0 text-xs">
+                      {[l.is_converted && "Student", l.phone].filter(Boolean).join(" · ")}
+                    </span>
                   </CommandItem>
                 ))}
               </CommandGroup>

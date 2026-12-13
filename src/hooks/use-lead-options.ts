@@ -5,13 +5,13 @@ import { leadsService } from "@/services/leads.service";
 import type { ApiLead } from "@/types/leads-api";
 import type { ComboboxOption } from "@/components/ui/combobox";
 
-/** Server-searched lead options for inline pickers (`?search=` + page_size). */
+/** Server-searched lead options for inline pickers (`?search=` + page_size). Students are found too. */
 export function useLeadOptions(search: string, extraParams: Record<string, unknown> = {}) {
   const debounced = useDebouncedValue(search, 300);
   const query = useQuery({
     queryKey: ["leads", "picker", debounced, extraParams],
     queryFn: () =>
-      leadsService.list({ search: debounced || undefined, page_size: 20, ...extraParams }),
+      leadsService.list({ search: debounced || undefined, page_size: 20, with_students: true, ...extraParams }),
     placeholderData: keepPreviousData,
   });
   const options: ComboboxOption[] = useMemo(
