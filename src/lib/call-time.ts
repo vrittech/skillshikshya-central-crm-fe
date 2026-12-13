@@ -1,8 +1,8 @@
 /**
  * A call's length as typed, in seconds. Minutes, then seconds after a dot,
- * colon or comma; one figure after it is tens of seconds, like a clock:
- *   "5" → 5 min, "1.5" / "1:5" / "1,5" → 1 min 50 sec, "1,30" → 1 min 30 sec,
- *   "1.05" → 1 min 5 sec, ":45" → 45 sec.
+ * colon or comma, the way the backend reads duration_input:
+ *   "5" → 5 min, "0.7" → 7 sec, "1.5" / "1:5" / "1,5" → 1 min 5 sec,
+ *   "1.30" → 1 min 30 sec, "1.05" → 1 min 5 sec, ":45" → 45 sec.
  * Empty is 0. null when it can't be read (letters, or 60 seconds or more).
  */
 export function parseCallTime(text: string): number | null {
@@ -11,8 +11,7 @@ export function parseCallTime(text: string): number | null {
   const match = /^(\d{0,3})\s*(?:[.:,]\s*(\d{0,2}))?$/.exec(typed);
   if (!match || !/\d/.test(typed)) return null;
   const minutes = Number(match[1] || 0);
-  const after = match[2] ?? "";
-  const seconds = after.length === 1 ? Number(after) * 10 : Number(after || 0);
+  const seconds = Number(match[2] || 0);
   if (seconds > 59) return null;
   return minutes * 60 + seconds;
 }
