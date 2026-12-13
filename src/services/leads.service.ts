@@ -77,6 +77,8 @@ export interface LeadListParams {
   /** An action's tab (Settings › Actions). */
   action?: number;
   is_converted?: boolean;
+  /** true: students too. Lists of leads leave out a lead that became a student. */
+  with_students?: boolean;
   is_archived?: boolean;
   include_archived?: boolean;
   tags?: number;

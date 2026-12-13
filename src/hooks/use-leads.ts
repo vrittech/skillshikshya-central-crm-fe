@@ -102,7 +102,7 @@ export function useLeadSummary(enabled = true) {
   });
 }
 
-/** The list filter for a lead tab (students are in none of them); no tab: every lead. */
+/** The list filter for a lead tab. Students are in no tab, and not in the list without one either. */
 export function tabParams(tab?: LeadTab): Pick<LeadListParams, "responded" | "dead" | "action"> {
   if (tab === "dead") return { dead: true };
   const action = tabAction(tab);
