@@ -186,6 +186,7 @@ export interface ApiTaskAttachment {
   size: number;
   content_type: string;
   url: string;
+  uploaded_by: number | null;
   uploaded_by_name: string | null;
   created_at: string;
 }

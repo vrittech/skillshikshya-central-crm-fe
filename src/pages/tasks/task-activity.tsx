@@ -346,10 +346,10 @@ function Files({ task }: { task: ApiTask }) {
                   {[sizeText(a.size), a.uploaded_by_name, ago(a.created_at)].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <a href={a.url} download className="text-muted-foreground hover:text-foreground rounded p-1" aria-label={`Download ${a.name}`}>
+              <a href={`${a.url}?download=1`} className="text-muted-foreground hover:text-foreground rounded p-1" aria-label={`Download ${a.name}`}>
                 <Download className="size-4" />
               </a>
-              {(task.can_edit || a.uploaded_by_name === user?.name) && (
+              {(task.can_edit || a.uploaded_by === user?.id) && (
                 <button
                   type="button"
                   aria-label={`Remove ${a.name}`}

@@ -120,7 +120,9 @@ export const tasksService = {
   async addAttachment(id: number, file: File) {
     const form = new FormData();
     form.append("file", file);
-    const { data } = await api.post<ApiTaskAttachment>(`${base(id)}attachments/`, form);
+    const { data } = await api.post<ApiTaskAttachment>(`${base(id)}attachments/`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
     return data;
   },
   async removeAttachment(id: number, attachmentId: number) {
