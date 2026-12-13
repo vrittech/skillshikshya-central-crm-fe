@@ -7,6 +7,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { b2bNavGroups } from "@/components/layout/nav";
 import { useAuth } from "@/context/auth";
 import { setCurrentWorkspace } from "@/lib/workspace-scope";
 import type { Workspace } from "@/types";
@@ -16,6 +17,8 @@ interface WorkspaceState {
   /** Workspaces the user may open. */
   workspaces: Workspace[];
   isMasterclass: boolean;
+  /** B2B: one lead is one organization (college, company…), with its own screens. */
+  isB2B: boolean;
   setWorkspace: (slug: string) => void;
 }
 
@@ -85,7 +88,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // Records of the other workspace go; the page starts again at its section.
       void queryClient.resetQueries();
       const section = window.location.pathname.split("/")[1] ?? "";
-      navigate(`/${section}`);
+      // B2B has fewer screens: one it doesn't have opens Organizations.
+      const inB2B = b2bNavGroups.some((g) => g.items.some((i) => i.to === `/${section}`));
+      navigate(next === "b2b" && !inB2B ? "/leads" : `/${section}`);
     },
     [userId, workspace?.slug, queryClient, navigate],
   );
@@ -118,6 +123,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       workspace,
       workspaces,
       isMasterclass: workspace?.slug === "masterclass",
+      isB2B: workspace?.slug === "b2b",
       setWorkspace,
     }),
     [workspace, workspaces, setWorkspace],

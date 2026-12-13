@@ -20,14 +20,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
+import { useWorkspace } from "@/context/workspace";
 import { cn } from "@/lib/utils";
-import { navGroups, type NavItem } from "./nav";
+import { navGroupsFor, type NavItem } from "./nav";
 
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
 
 export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
   const { canAll } = useRole();
+  const { isB2B } = useWorkspace();
   const [collapsed, setCollapsed] = useState<boolean>(
     () => typeof window !== "undefined" && window.localStorage.getItem(COLLAPSE_KEY) === "1",
   );
@@ -38,7 +40,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
 
   // Links follow the user's permissions; some are staff only.
   const visible = (item: NavItem) => (!item.staffOnly || !!user?.is_staff) && (!item.cap || canAll(item.cap));
-  const groups = navGroups
+  const groups = navGroupsFor(isB2B)
     .map((group) => ({ ...group, items: group.items.filter(visible) }))
     .filter((group) => group.items.length > 0);
 

@@ -7,8 +7,10 @@ import { LiveDot } from "@/components/live/live-dot";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
+import { useWorkspace } from "@/context/workspace";
 import { useTheme } from "@/lib/use-theme";
 import { QuickAddLeadDialog } from "@/pages/leads/components/quick-add-lead-dialog";
+import { OrganizationFormDialog } from "@/pages/organizations/organization-form-dialog";
 
 function greeting(hour: number) {
   if (hour >= 5 && hour < 12) return "Good morning";
@@ -20,6 +22,7 @@ function greeting(hour: number) {
 export function AppHeader({ onMenuClick }: { onMenuClick: () => void }) {
   const { user } = useAuth();
   const { can } = useRole();
+  const { isB2B } = useWorkspace();
   const { pathname } = useLocation();
   const { theme, toggle } = useTheme();
   // The page the New lead dialog was opened on; leaving that page closes it.
@@ -55,12 +58,16 @@ export function AppHeader({ onMenuClick }: { onMenuClick: () => void }) {
         {can("leads.create") && (
           <>
             <Button aria-keyshortcuts="L" className="hidden h-9 sm:inline-flex" onClick={() => setQuickAddOn(pathname)}>
-              <Plus /> Add lead
+              <Plus /> {isB2B ? "Add organization" : "Add lead"}
             </Button>
-            <QuickAddLeadDialog
-              open={quickAddOn === pathname}
-              onOpenChange={(open) => setQuickAddOn(open ? pathname : null)}
-            />
+            {isB2B ? (
+              <OrganizationFormDialog open={quickAddOn === pathname} onClose={() => setQuickAddOn(null)} />
+            ) : (
+              <QuickAddLeadDialog
+                open={quickAddOn === pathname}
+                onOpenChange={(open) => setQuickAddOn(open ? pathname : null)}
+              />
+            )}
           </>
         )}
         <Button

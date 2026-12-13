@@ -116,7 +116,7 @@ interface CrudService<T, P> {
   remove: (id: number) => Promise<void>;
 }
 
-function makeCrudHooks<T, P>(service: CrudService<T, P>, key: string, label: string) {
+export function makeCrudHooks<T, P>(service: CrudService<T, P>, key: string, label: string) {
   function useCreate() {
     const qc = useQueryClient();
     return useMutation({

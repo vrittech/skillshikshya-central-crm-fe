@@ -14,16 +14,14 @@ import CertificatesPage from "@/pages/certificates";
 import CallMinutesPage from "@/pages/call-minutes";
 import NotFoundPage from "@/pages/not-found";
 import CoursesPage from "@/pages/courses";
-import DashboardPage from "@/pages/dashboard";
 import DuesPage from "@/pages/dues";
 import OpenEnrollment from "@/pages/enrollments/open-enrollment";
 import FollowUpsPage from "@/pages/follow-ups";
 import InvoicesPage from "@/pages/invoices";
-import LeadsPage from "@/pages/leads";
 import LedgerPage from "@/pages/ledger";
 import PaymentsPage from "@/pages/payments";
-import LeadDetailPage from "@/pages/leads/lead-detail";
 import LeadFormPage from "@/pages/leads/lead-form";
+import { HomeRoute, LeadDetailRoute, LeadsRoute } from "@/pages/organizations/by-workspace";
 import RecycleBinPage from "@/pages/leads/recycle-bin";
 import EmailTemplatesPage from "@/pages/email-templates";
 import LoginPage from "@/pages/login";
@@ -51,16 +49,16 @@ export default function App() {
         {/* The certificate check, from the link on the certificate: no sign in. */}
         <Route path="/certificates/:number" element={<CertificateCheckPage />} />
         <Route element={<AppLayout />}>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<HomeRoute />} />
 
           {/* Leads */}
-          <Route path="/leads" element={<RequireCaps caps="leads.view"><LeadsPage /></RequireCaps>} />
+          <Route path="/leads" element={<RequireCaps caps="leads.view"><LeadsRoute /></RequireCaps>} />
           <Route path="/leads/new" element={<LeadFormPage />} />
           <Route path="/leads/recycle-bin" element={<RequireCaps caps="leads.delete"><RecycleBinPage /></RequireCaps>} />
           <Route path="/email-templates" element={<RequireCaps caps="email.templates.view"><EmailTemplatesPage /></RequireCaps>} />
           <Route path="/leads/email-templates" element={<Navigate to="/email-templates" replace />} />
           <Route path="/ledger" element={<RequireCaps caps="leads.view"><LedgerPage /></RequireCaps>} />
-          <Route path="/leads/:id" element={<RequireCaps caps="leads.view"><LeadDetailPage /></RequireCaps>} />
+          <Route path="/leads/:id" element={<RequireCaps caps="leads.view"><LeadDetailRoute /></RequireCaps>} />
           <Route path="/leads/:id/edit" element={<RequireCaps caps="leads.view"><LeadFormPage /></RequireCaps>} />
 
           {/* Institute modules (live backend) */}

@@ -62,6 +62,11 @@ export interface LeadListParams {
   status__in?: string;
   assigned_counselor?: number;
   primary_course?: number;
+  /** B2B: the organization's sector. */
+  sector?: number;
+  sector__isnull?: boolean;
+  /** true: leads with no status (B2B: the No stage tab). */
+  status__isnull?: boolean;
   /** true: only valid Nepal mobile numbers; false: only the others. */
   /** false: the New tab (nobody has answered yet); true: the Responded tab. Neither has dead leads. */
   responded?: boolean;

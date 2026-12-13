@@ -57,6 +57,8 @@ export interface ComposeLead {
   id: number;
   name: string;
   email?: string | null;
+  /** Addresses to pick from for one email (B2B: the organization's and its contact people's). */
+  choices?: { label: string; email: string }[];
 }
 
 const SHOWN_TEMPLATES = 4;
@@ -223,7 +225,8 @@ function Composer({ leads, onClose, onSent }: { leads: ComposeLead[]; onClose: (
   const [baseline, setBaseline] = useState<EmailValue>(EMPTY);
   const [resetKey, setResetKey] = useState(0);
   const [templateId, setTemplateId] = useState<number | null>(null);
-  const [to, setTo] = useState("");
+  const choices = single ? (lead.choices ?? []) : [];
+  const [to, setTo] = useState(() => choices[0]?.email ?? "");
   const [previewAt, setPreviewAt] = useState(0);
   const [pane, setPane] = useState<"write" | "preview">("write");
   const [askClose, setAskClose] = useState<null | (() => void)>(null);
@@ -244,7 +247,7 @@ function Composer({ leads, onClose, onSent }: { leads: ComposeLead[]; onClose: (
   const dirty = written && (text.subject !== baseline.subject || text.body !== baseline.body);
   const unknown = preview.data?.unknown ?? [];
   const reach = single ? 1 : (check.data?.sending ?? withEmail.length);
-  const address = single ? lead.email || to.trim() : "";
+  const address = single ? (choices.length > 0 ? to : lead.email || to.trim()) : "";
   const canSend =
     text.subject.trim() !== "" &&
     text.body !== "" &&
@@ -279,7 +282,8 @@ function Composer({ leads, onClose, onSent }: { leads: ComposeLead[]; onClose: (
       },
       onError: (e: unknown) => toast.error(apiErrorMessage(e, "Could not send the email")),
     };
-    if (single) sendOne.mutate({ leadId: lead.id, ...body, to: lead.email ? undefined : to.trim() }, done);
+    const sendTo = choices.length > 0 ? (to === lead.email ? undefined : to) : lead.email ? undefined : to.trim();
+    if (single) sendOne.mutate({ leadId: lead.id, ...body, to: sendTo }, done);
     else sendMany.mutate({ leads: ids, ...body }, done);
   }
 
@@ -330,7 +334,28 @@ function Composer({ leads, onClose, onSent }: { leads: ComposeLead[]; onClose: (
             <div className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-5", pane !== "write" && "max-lg:hidden")}>
               <div className="flex items-center gap-3 text-sm">
                 <span className="text-muted-foreground w-16 shrink-0">To</span>
-                {single ? (
+                {single && choices.length > 0 ? (
+                  <span className="flex min-w-0 flex-wrap gap-1.5" role="radiogroup" aria-label="To">
+                    {choices.map((c) => (
+                      <button
+                        key={c.email}
+                        type="button"
+                        role="radio"
+                        aria-checked={to === c.email}
+                        onClick={() => setTo(c.email)}
+                        title={c.email}
+                        className={cn(
+                          "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                          to === c.email
+                            ? "border-brand bg-brand-fixed-dim/20 text-brand-container"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {c.label} <span className="font-normal opacity-75">&lt;{c.email}&gt;</span>
+                      </button>
+                    ))}
+                  </span>
+                ) : single ? (
                   lead.email ? (
                     <span className="min-w-0 truncate">
                       {lead.name} <span className="text-muted-foreground">&lt;{lead.email}&gt;</span>

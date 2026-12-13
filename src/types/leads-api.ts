@@ -179,6 +179,17 @@ export interface ApiLead {
   tag_list?: { id: number; name: string; color: string }[];
 
   custom_data?: Record<string, unknown>;
+
+  // B2B: the lead is an organization.
+  sector?: number | null;
+  sector_name?: string | null;
+  website?: string;
+  /** Lead list only. */
+  contacts_count?: number;
+  /** Lead list only: the first contact person. */
+  first_contact?: ApiFirstContact | null;
+  /** Lead list only: the newest email to the lead (sent or on its way). */
+  last_emailed_at?: string | null;
   enrollment_summary?: ApiEnrollmentSummary | null;
 
   // denormalized read-only labels (present on detail; may be partial on list)
@@ -220,6 +231,9 @@ export interface ApiLeadPayload {
   visited_office?: boolean;
   tags?: number[];
   custom_data?: Record<string, unknown>;
+  /** B2B: the organization's sector and website. */
+  sector?: number | null;
+  website?: string;
 }
 
 /* ----------------------------------------------------------- nested records */
@@ -1097,6 +1111,15 @@ export interface ApiTeamsLicenceParams {
   student?: number;
 }
 
+/** B2B: an organization's first contact person, on the list. */
+export interface ApiFirstContact {
+  id: number;
+  name: string;
+  designation: string;
+  phone: string;
+  email: string;
+}
+
 /** Where a lead found by phone is: its tab, or a student. */
 export type ApiPhoneMatchState =
   | "new"
@@ -1183,7 +1206,9 @@ export type ApiTimelineKind =
   | "teams"
   | "reminder"
   | "document"
-  | "email";
+  | "email"
+  /** B2B: a contact person added, changed or removed. */
+  | "contact";
 
 /** One row of a lead's full history (GET /leads/{id}/timeline/). */
 export interface ApiTimelineItem {
