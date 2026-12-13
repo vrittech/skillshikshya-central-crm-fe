@@ -69,7 +69,12 @@ export type Capability =
   | "mentors.view"
   | "mentors.add"
   | "mentors.edit"
-  | "mentors.delete";
+  | "mentors.delete"
+  // B2B: expenses (sponsorships, trips, fuel, software…).
+  | "expenses.view"
+  | "expenses.add"
+  | "expenses.edit"
+  | "expenses.delete";
 
 /**
  * The server permission each capability follows. "staff" means staff
@@ -138,6 +143,10 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "mentors.add": "lead.add_mentor",
   "mentors.edit": "lead.change_mentor",
   "mentors.delete": "lead.delete_mentor",
+  "expenses.view": "lead.view_expense",
+  "expenses.add": "lead.add_expense",
+  "expenses.edit": "lead.change_expense",
+  "expenses.delete": "lead.delete_expense",
 };
 
 interface RoleState {

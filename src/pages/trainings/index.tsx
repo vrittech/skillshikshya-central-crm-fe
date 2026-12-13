@@ -44,7 +44,7 @@ export default function TrainingsPage() {
     ["Received", s?.received, s && Number(s.tds_deducted) ? `TDS ${money(s.tds_deducted)}` : undefined],
     ["Due", s?.due],
     ["Mentors", s?.mentor_cost, s && Number(s.mentor_to_pay) ? `${money(s.mentor_to_pay)} to pay` : undefined],
-    ["Margin", s?.margin, "Before VAT, less mentors"],
+    ["Margin", s?.margin, s && Number(s.expenses ?? 0) ? `Expenses ${money(s.expenses)}` : "Before VAT, less costs"],
   ];
 
   return (

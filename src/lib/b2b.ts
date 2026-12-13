@@ -1,10 +1,12 @@
 /** B2B helpers: money, VAT/TDS math as the backend does it, labels. */
 import { formatDateToNepalIso, formatNPR } from "@/lib/leads-format";
 import {
+  EXPENSE_CATEGORIES,
   TRAINING_STATUSES,
   TRAINING_VAT,
   VISIT_KINDS,
   VISIT_MODES,
+  type ExpenseCategory,
   type TrainingStatus,
   type TrainingVat,
   type VisitKind,
@@ -39,6 +41,7 @@ const labelIn = <T extends string>(list: { value: T; label: string }[], v: T | n
 export const visitKindLabel = (v: VisitKind | null | undefined) => labelIn(VISIT_KINDS, v);
 export const visitModeLabel = (v: VisitMode | null | undefined) => labelIn(VISIT_MODES, v);
 export const vatLabel = (v: TrainingVat | null | undefined) => labelIn(TRAINING_VAT, v);
+export const expenseCategoryLabel = (v: ExpenseCategory | null | undefined) => labelIn(EXPENSE_CATEGORIES, v);
 export const trainingStatusOf = (v: TrainingStatus) => TRAINING_STATUSES.find((s) => s.value === v) ?? TRAINING_STATUSES[0];
 
 /** Hours as typed ("36", "1.5"); blank is null. */

@@ -2,16 +2,26 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api";
 import {
+  expensesService,
   mentorCostsService,
+  moneySummary,
   mentorsService,
   trainingPaymentsService,
   trainingsService,
   visitsService,
 } from "@/services/b2b.service";
-import type { MentorCostInput, MentorInput, TrainingInput, TrainingPaymentInput, VisitInput } from "@/types/b2b";
+import type {
+  ExpenseInput,
+  MentorCostInput,
+  MentorInput,
+  TrainingInput,
+  TrainingPaymentInput,
+  VisitInput,
+} from "@/types/b2b";
 
-/* B2B part 2: visits, trainings (payments, mentor costs) and mentors. Each change
-   reloads the organization too, since its timeline and list fields follow. */
+/* B2B: visits, trainings (payments, mentor costs), mentors and expenses. Each
+   change reloads the organization and the money summary too, since its
+   timeline, list fields and totals follow. */
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
@@ -19,6 +29,7 @@ function useReload() {
   const qc = useQueryClient();
   return (...keys: string[]) => {
     for (const k of keys) void qc.invalidateQueries({ queryKey: [k] });
+    void qc.invalidateQueries({ queryKey: ["money"] });
     void qc.invalidateQueries({ queryKey: ["lead"] });
     void qc.invalidateQueries({ queryKey: ["leads"] });
   };
@@ -235,5 +246,62 @@ export function useDeleteMentor() {
       void qc.invalidateQueries({ queryKey: ["mentors"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not delete the mentor")),
+  });
+}
+
+/* -------------------------------------------------------------- expenses */
+
+export function useExpenses(params: Params, enabled = true) {
+  return useQuery({
+    queryKey: ["expenses", "list", params],
+    queryFn: () => expensesService.list(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useExpenseSummary(params: Params, enabled = true) {
+  return useQuery({
+    queryKey: ["expenses", "summary", params],
+    queryFn: () => expensesService.summary(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useSaveExpense() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: Partial<ExpenseInput> }) =>
+      id != null ? expensesService.update(id, body) : expensesService.create(body as ExpenseInput),
+    onSuccess: (_d, v) => {
+      const onlyPaid = v.id != null && Object.keys(v.body).every((k) => k === "status" || k === "paid_on");
+      toast.success(onlyPaid ? "Marked paid" : v.id != null ? "Expense saved" : "Expense added");
+      reload("expenses", "trainings", "visits");
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not save the expense")),
+  });
+}
+
+export function useDeleteExpense() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: (id: number) => expensesService.remove(id),
+    onSuccess: () => {
+      toast.success("Expense removed");
+      reload("expenses", "trainings", "visits");
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not remove the expense")),
+  });
+}
+
+/* ----------------------------------------------------------------- money */
+
+export function useMoneySummary(params: Params, enabled = true) {
+  return useQuery({
+    queryKey: ["money", "summary", params],
+    queryFn: () => moneySummary(params),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }

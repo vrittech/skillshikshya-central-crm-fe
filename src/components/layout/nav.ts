@@ -17,6 +17,7 @@ import {
   PhoneCall,
   PiggyBank,
   Presentation,
+  Receipt,
   Settings,
   ShieldCheck,
   Timer,
@@ -115,8 +116,10 @@ export const b2bNavGroups: NavGroup[] = [
   {
     label: "Money",
     items: [
+      { to: "/money", label: "Money", icon: Wallet, cap: "trainings.view" },
       { to: "/trainings", label: "Trainings", icon: Presentation, cap: "trainings.view" },
       { to: "/mentors", label: "Mentors", icon: Handshake, cap: "mentors.view" },
+      { to: "/expenses", label: "Expenses", icon: Receipt, cap: "expenses.view" },
     ],
   },
   {

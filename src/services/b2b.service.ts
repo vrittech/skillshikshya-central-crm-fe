@@ -1,10 +1,13 @@
 import { api } from "@/lib/api";
 import type { Paginated } from "@/types";
 import type {
+  ApiExpense,
+  ApiExpenseSummary,
   ApiLeadContact,
   ApiMentor,
   ApiMentorCost,
   ApiMentorCostSummary,
+  ApiMoneySummary,
   ApiSector,
   ApiStageCount,
   ApiTraining,
@@ -12,6 +15,7 @@ import type {
   ApiTrainingSummary,
   ApiVisit,
   ApiVisitSummary,
+  ExpenseInput,
   LeadContactInput,
   MentorCostInput,
   MentorInput,
@@ -137,3 +141,17 @@ export const mentorCostsService = {
     return data;
   },
 };
+
+export const expensesService = {
+  ...resource<ApiExpense, ExpenseInput>("/expenses/"),
+  async summary(params: Params = {}) {
+    const { data } = await api.get<ApiExpenseSummary>("/expenses/summary/", { params: clean(params) });
+    return data;
+  },
+};
+
+/** Money in and out (GET /money/summary/): ?month=YYYY-MM, or nothing for all time. */
+export async function moneySummary(params: Params = {}) {
+  const { data } = await api.get<ApiMoneySummary>("/money/summary/", { params: clean(params) });
+  return data;
+}
