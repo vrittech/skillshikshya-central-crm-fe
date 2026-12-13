@@ -2,6 +2,7 @@ import {
   Award,
   BookOpen,
   BookText,
+  Building2,
   CalendarClock,
   CreditCard,
   FileText,
@@ -96,3 +97,30 @@ export const navGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** The B2B workspace: organizations instead of students, batches and fees. */
+export const b2bNavGroups: NavGroup[] = [
+  {
+    label: "Sales",
+    items: [
+      { to: "/leads", label: "Organizations", icon: Building2, cap: "leads.view" },
+      { to: "/follow-ups", label: "Follow-ups", icon: CalendarClock, cap: "followups.view" },
+      { to: "/calls", label: "Calls", icon: PhoneCall, cap: "calls.view" },
+      { to: "/call-minutes", label: "Call minutes", icon: Timer, cap: "minutes.view" },
+    ],
+  },
+  {
+    label: "Setup",
+    items: [
+      { to: "/email-templates", label: "Email templates", icon: Mail, cap: "email.templates.view" },
+      { to: "/users", label: "Users", icon: Users, cap: "users.manage" },
+      { to: "/roles", label: "Roles & permissions", icon: ShieldCheck, cap: "users.manage", staffOnly: true },
+      { to: "/settings", label: "Settings", icon: Settings, cap: "settings.view", staffOnly: true },
+    ],
+  },
+];
+
+/** The links for the open workspace. */
+export function navGroupsFor(isB2B: boolean): NavGroup[] {
+  return isB2B ? b2bNavGroups : navGroups;
+}

@@ -46,6 +46,7 @@ import {
   useLearningModes,
   usePaymentAccounts,
 } from "@/hooks/use-lead-config";
+import { sectorHooks, useSectors } from "@/hooks/use-b2b";
 import { cn } from "@/lib/utils";
 import type { ApiLeadSource, ApiPaymentAccount } from "@/types/leads-api";
 import { ActionsSettingsPanel } from "./actions-settings";
@@ -62,6 +63,7 @@ import { TidyCalSettingsPanel } from "./tidycal-settings";
 import { WorkspacesSettingsPanel } from "./workspaces-settings";
 
 type Section =
+  | "sectors"
   | "sources"
   | "campaigns"
   | "statuses"
@@ -82,6 +84,7 @@ type Section =
   | "certificate";
 
 const SECTIONS: { key: Section; label: string }[] = [
+  { key: "sectors", label: "Sectors" },
   { key: "sources", label: "Lead sources" },
   { key: "campaigns", label: "Campaigns" },
   { key: "statuses", label: "Statuses" },
@@ -101,6 +104,15 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: "lead-exports", label: "Lead exports" },
   { key: "certificate", label: "Certificate" },
 ];
+
+/** B2B has Sectors and calls statuses Stages; it has no learning modes or institutions. */
+const B2B_HIDDEN: Section[] = ["learning_modes", "institutions"];
+function sectionsFor(isB2B: boolean): { key: Section; label: string }[] {
+  if (!isB2B) return SECTIONS.filter((s) => s.key !== "sectors");
+  return SECTIONS.filter((s) => !B2B_HIDDEN.includes(s.key)).map((s) =>
+    s.key === "statuses" ? { ...s, label: "Stages" } : s,
+  );
+}
 
 /* ------------------------------------------------------------ field schema */
 
@@ -127,6 +139,15 @@ interface EntityConfig {
 }
 
 const ENTITY: Partial<Record<Section, EntityConfig>> = {
+  sectors: {
+    label: "Sector",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "position", label: "Sort order", type: "number", default: 0 },
+      { key: "is_active", label: "Active", type: "bool", default: true },
+    ],
+    hooks: sectorHooks as never,
+  },
   sources: {
     label: "Source",
     fields: [
@@ -398,8 +419,11 @@ export default function SettingsPage() {
   // ?section=tidycal opens that section (the Online counseling page links here).
   const [searchParams] = useSearchParams();
   const asked = searchParams.get("section");
+  // Cloud storage, Workspaces and Organisation are shared; every other section is the open workspace's own.
+  const { workspace, workspaces, isB2B } = useWorkspace();
+  const sections = sectionsFor(isB2B);
   const [section, setSection] = useState<Section>(
-    SECTIONS.some((s) => s.key === asked) ? (asked as Section) : "sources",
+    sections.some((s) => s.key === asked) ? (asked as Section) : sections[0].key,
   );
   const { can } = useRole();
   const canManage = can("settings.view");
@@ -416,6 +440,7 @@ export default function SettingsPage() {
   const learningModesQ = useLearningModes();
   const institutionsQ = useInstitutions();
   const paymentAccountsQ = usePaymentAccounts();
+  const sectorsQ = useSectors(isB2B);
 
   // Call every remove hook unconditionally (rules of hooks), then select one.
   const removeSource = sourceHooks.useRemove();
@@ -426,6 +451,7 @@ export default function SettingsPage() {
   const removeLearningMode = learningModeHooks.useRemove();
   const removeInstitution = institutionHooks.useRemove();
   const removePaymentAccount = paymentAccountHooks.useRemove();
+  const removeSector = sectorHooks.useRemove();
   const REMOVE_BY_SECTION: Partial<Record<Section, typeof removeSource>> = {
     sources: removeSource,
     campaigns: removeCampaign,
@@ -435,10 +461,11 @@ export default function SettingsPage() {
     learning_modes: removeLearningMode,
     institutions: removeInstitution,
     payment_accounts: removePaymentAccount,
+    sectors: removeSector,
   };
   const removeHook = REMOVE_BY_SECTION[section] ?? removeSource;
 
-  const heading = SECTIONS.find((s) => s.key === section)!.label;
+  const heading = (sections.find((s) => s.key === section) ?? sections[0]).label;
 
   function liveRows(): Row[] {
     switch (section) {
@@ -458,6 +485,8 @@ export default function SettingsPage() {
         return (institutionsQ.data?.results ?? []) as unknown as Row[];
       case "payment_accounts":
         return (paymentAccountsQ.data?.results ?? []) as unknown as Row[];
+      case "sectors":
+        return (sectorsQ.data?.results ?? []) as unknown as Row[];
       default:
         return [];
     }
@@ -476,8 +505,6 @@ export default function SettingsPage() {
     section === "certificate";
   const { user } = useAuth();
   const canManageIntegrations = !!user?.is_staff;
-  // Cloud storage, Workspaces and Organisation are shared; every other section is the open workspace's own.
-  const { workspace, workspaces } = useWorkspace();
   const shared =
     section === "storage" || section === "workspaces" || section === "organisation" || section === "certificate";
 
@@ -501,7 +528,7 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
         <Card className="h-fit p-2">
           <div className="grid gap-1">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <button
                 key={s.key}
                 type="button"
@@ -576,6 +603,11 @@ export default function SettingsPage() {
                       row={r}
                       canManage={canManage}
                       locked={r.is_protected === true}
+                      meta={
+                        section === "sectors"
+                          ? `${Number(r.lead_count ?? 0)} organization${Number(r.lead_count ?? 0) === 1 ? "" : "s"}`
+                          : undefined
+                      }
                       onEdit={() => {
                         setEditing(r);
                         setEditorOpen(true);

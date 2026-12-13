@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { navGroups } from "@/components/layout/nav";
+import { navGroupsFor } from "@/components/layout/nav";
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
+import { useWorkspace } from "@/context/workspace";
 import { comboOf, isMac, isTyping, isVisible, pickerOpen, scope, topDialog } from "@/lib/shortcuts";
 import { CommandPalette } from "./command-palette";
 import {
@@ -76,6 +77,7 @@ export function KeyboardShortcuts() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const { canAll } = useRole();
+  const { isB2B } = useWorkspace();
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [actions, setActions] = useState<PageAction[]>([]);
@@ -84,10 +86,10 @@ export function KeyboardShortcuts() {
 
   const pages = useMemo(
     () =>
-      navGroups
+      navGroupsFor(isB2B)
         .flatMap((g) => g.items)
         .filter((item) => (!item.staffOnly || !!user?.is_staff) && (!item.cap || canAll(item.cap))),
-    [user, canAll],
+    [user, canAll, isB2B],
   );
 
   const pickRow = useCallback((next: HTMLTableRowElement | null) => {

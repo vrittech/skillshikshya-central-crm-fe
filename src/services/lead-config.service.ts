@@ -21,7 +21,7 @@ export interface ListParams {
 }
 
 /** Small CRUD factory shared by every lead-config lookup endpoint. */
-function crud<T extends { id: number }, P>(base: string) {
+export function crud<T extends { id: number }, P>(base: string) {
   return {
     async list(params: ListParams = {}) {
       const { data } = await api.get<Paginated<T>>(base, { params });
