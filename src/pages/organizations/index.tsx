@@ -259,6 +259,7 @@ export default function OrganizationsPage() {
                     <TableHead>Contact person</TableHead>
                     <TableHead>Stage</TableHead>
                     <TableHead>Last call</TableHead>
+                    <TableHead>Last visit</TableHead>
                     <TableHead>Emailed</TableHead>
                     <TableHead>Next follow-up</TableHead>
                     <TableHead>Owner</TableHead>
@@ -318,6 +319,16 @@ export default function OrganizationsPage() {
                           </>
                         ) : (
                           <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {o.last_visit_at ? (
+                          <>
+                            <p>{formatDate(o.last_visit_at)}</p>
+                            {(o.visits_count ?? 0) > 1 && <p className="text-muted-foreground text-xs">{o.visits_count} visits</p>}
+                          </>
+                        ) : (
+                          "—"
                         )}
                       </TableCell>
                       <TableCell className="text-sm">{o.last_emailed_at ? formatDate(o.last_emailed_at) : "—"}</TableCell>
