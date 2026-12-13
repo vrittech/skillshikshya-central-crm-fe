@@ -19,6 +19,7 @@ const KINDS: { value: ApiTimelineKind; label: string }[] = [
   { value: "contact", label: "Contact people" },
   { value: "visit", label: "Visits" },
   { value: "training", label: "Trainings" },
+  { value: "task", label: "Tasks" },
   { value: "note", label: "Notes" },
   { value: "follow_up", label: "Follow-ups" },
   { value: "voice_note", label: "Voice notes" },

@@ -11,6 +11,7 @@ import {
   Handshake,
   Laptop,
   Layers,
+  ListTodo,
   LayoutDashboard,
   MapPin,
   Mail,
@@ -39,6 +40,8 @@ export interface NavItem {
   staffOnly?: boolean;
   /** Pages under this link that have a link of their own, so this one is not shown as open there. */
   except?: string[];
+  /** A count beside the link: "tasks" = my overdue and due-today tasks. */
+  badge?: "tasks";
 }
 
 export interface NavGroup {
@@ -133,7 +136,12 @@ export const b2bNavGroups: NavGroup[] = [
   },
 ];
 
-/** The links for the open workspace. */
+/** Bucket list: the same tasks in every workspace, so the same link everywhere. */
+export const bucketListItem: NavItem = { to: "/tasks", label: "Bucket list", icon: ListTodo, badge: "tasks" };
+
+/** The links for the open workspace, with Bucket list at the top of every one. */
 export function navGroupsFor(isB2B: boolean): NavGroup[] {
-  return isB2B ? b2bNavGroups : navGroups;
+  const groups = isB2B ? b2bNavGroups : navGroups;
+  if (isB2B) return [{ label: "Overview", items: [bucketListItem] }, ...groups];
+  return groups.map((g, i) => (i === 0 ? { ...g, items: [...g.items, bucketListItem] } : g));
 }

@@ -11,6 +11,7 @@ import {
   Mic,
   MonitorSmartphone,
   PhoneCall,
+  ListTodo,
   Presentation,
   StickyNote,
   UserRound,
@@ -36,6 +37,7 @@ export const ICONS: Record<ApiTimelineKind, React.ComponentType<{ className?: st
   contact: Contact,
   visit: MapPin,
   training: Presentation,
+  task: ListTodo,
 };
 
 export const TONES: Partial<Record<ApiTimelineKind, string>> = {
@@ -51,4 +53,5 @@ export const TONES: Partial<Record<ApiTimelineKind, string>> = {
   contact: "bg-orange-500/10 text-orange-600",
   visit: "bg-teal-500/10 text-teal-600",
   training: "bg-emerald-500/10 text-emerald-600",
+  task: "bg-violet-500/10 text-violet-600",
 };

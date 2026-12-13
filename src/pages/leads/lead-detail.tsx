@@ -73,6 +73,7 @@ import { PARKED_LABEL } from "@/lib/lead-parked";
 import { cn } from "@/lib/utils";
 import type { Activity, LeadCustomData } from "@/types/leads";
 import { LeadTimeline } from "./components/lead-timeline";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { SheetRows } from "./components/sheet-rows";
 import { CallRecordingPlayer } from "./components/voice-notes";
 import { EditCallDialog } from "./components/edit-call-dialog";
@@ -637,6 +638,8 @@ export default function LeadDetailPage() {
                   )}
                 </Section>
                 )}
+
+                {lead.apiId != null && <LeadTasks leadId={lead.apiId} leadName={lead.name} />}
 
                 <Section title="Notes">
                   <LeadNotes lead={lead} heading={false} />

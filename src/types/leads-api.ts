@@ -1216,7 +1216,9 @@ export type ApiTimelineKind =
   /** B2B: a visit (meeting, workshop, MOU…). */
   | "visit"
   /** B2B: a training sold to the organization. */
-  | "training";
+  | "training"
+  /** A Bucket list task linked to the lead: added, done. */
+  | "task";
 
 /** One row of a lead's full history (GET /leads/{id}/timeline/). */
 export interface ApiTimelineItem {

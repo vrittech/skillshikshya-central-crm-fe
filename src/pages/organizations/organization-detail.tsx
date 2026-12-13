@@ -55,6 +55,7 @@ import { OrganizationFormDialog } from "./organization-form-dialog";
 import { targetOf } from "./org-helpers";
 import { StageSelect } from "./parts";
 import { ExpensesSection, TrainingsSection, VisitsSection } from "./work-sections";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -322,6 +323,7 @@ export default function OrganizationDetailPage() {
           {can("trainings.view") && <TrainingsSection org={org} />}
           {can("visits.view") && <VisitsSection org={org} />}
           {can("expenses.view") && <ExpensesSection org={org} />}
+          <LeadTasks leadId={org.id} leadName={org.full_name} card />
 
           <Section title="Activity">
             <LeadTimeline leadId={numId} />

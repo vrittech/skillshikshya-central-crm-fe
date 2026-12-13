@@ -22,6 +22,7 @@ import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
 import { cn } from "@/lib/utils";
+import { useTaskBadge } from "@/hooks/use-tasks";
 import { navGroupsFor, type NavItem } from "./nav";
 
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
@@ -152,8 +153,12 @@ function SidebarLink({
         )
       }
     >
-      <item.icon className="size-4 shrink-0" />
-      <span className={cn("min-w-0 truncate", hideWhenCollapsed)}>{item.label}</span>
+      <span className="relative shrink-0">
+        <item.icon className="size-4" />
+        {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+      </span>
+      <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
+      {item.badge === "tasks" && !collapsed && <TaskBadge />}
     </NavLink>
   );
 }
@@ -224,5 +229,24 @@ function ProfileCard({ collapsed, hideWhenCollapsed }: { collapsed: boolean; hid
       </DropdownMenu>
       <ChangePasswordDialog open={changePwOpen} onOpenChange={setChangePwOpen} />
     </>
+  );
+}
+
+/** My overdue and due-today tasks (red when any is overdue); new ones count too. */
+function TaskBadge({ dot = false }: { dot?: boolean }) {
+  const q = useTaskBadge();
+  const b = q.data;
+  if (!b) return null;
+  const n = b.overdue + b.today + b.new;
+  if (n === 0) return null;
+  const tone = b.overdue > 0 ? "bg-red-500 text-white" : "bg-white text-sidebar";
+  if (dot) return <span className={cn("absolute -top-1 -right-1 size-2 rounded-full", tone)} aria-hidden />;
+  return (
+    <span
+      className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
+      title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }
