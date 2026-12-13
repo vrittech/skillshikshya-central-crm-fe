@@ -6,6 +6,7 @@ import type {
   ApiAdjustmentKind,
   ApiLeadParked,
   ApiCourseInterest,
+  ApiEnquiredAgain,
   ApiPhoneMatch,
   ApiEnrollment,
   ApiEnrollmentHistory,
@@ -166,6 +167,11 @@ export const leadsService = {
     const { data } = await api.get<ApiPhoneMatch[]>("/leads/phone-match/", {
       params: { phone, exclude },
     });
+    return data;
+  },
+  /** The New lead form found this lead by phone: put the form on it. All or nothing. */
+  async enquiredAgain(id: number, body: ApiEnquiredAgain) {
+    const { data } = await api.post<ApiLead>(`/leads/${id}/enquired-again/`, body);
     return data;
   },
   async update(id: number, payload: ApiLeadPayload) {

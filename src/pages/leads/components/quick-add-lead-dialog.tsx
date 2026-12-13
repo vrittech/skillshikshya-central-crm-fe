@@ -30,7 +30,7 @@ import {
   type LeadFormState,
   type NewLeadState,
 } from "../lead-form-state";
-import { PhoneMatchBox } from "./phone-match";
+import { ExistingLeadButtons, PhoneMatchBox, useExistingLead } from "./phone-match";
 
 type QuickFields = Pick<
   LeadFormState,
@@ -129,7 +129,25 @@ function QuickAddLeadForm({ onClose }: { onClose: () => void }) {
   const createLead = useCreateLead();
   const saving = createLead.isPending;
 
+  // Already a lead: the form goes on that lead instead (a new enquiry, the typed details).
+  const existing = useExistingLead({
+    matches: phoneMatches,
+    typed: form,
+    courses: form.primary_course ? [{ id: Number(form.primary_course), label: labels.course }] : [],
+    source: form.source ? Number(form.source) : null,
+    onDone: (leadId) => {
+      if (form.primary_course) recentCourses.remember({ value: form.primary_course, label: labels.course });
+      if (form.source) recentSources.remember({ value: form.source, label: labels.source });
+      onClose();
+      navigate(`/leads/${leadId}`);
+    },
+  });
+
   function save(allowDuplicatePhone = false) {
+    if (!allowDuplicatePhone && phoneMatches.length > 0) {
+      toast.error("A lead with this phone number already exists.");
+      return;
+    }
     if (!hasContact(form)) {
       setMissingContact(true);
       toast.error("Add a name, username or phone number.");
@@ -150,6 +168,20 @@ function QuickAddLeadForm({ onClose }: { onClose: () => void }) {
       },
     });
   }
+
+  const coursePicker = (
+    <Combobox
+      value={form.primary_course}
+      onChange={onPickCourse}
+      options={courseOptions}
+      placeholder="Select course"
+      searchPlaceholder="Search courses…"
+      emptyText="No courses found."
+      onSearchChange={setCourseSearch}
+      loading={coursesQ.isFetching}
+      selectedLabel={labels.course}
+    />
+  );
 
   function openFullPage() {
     const state: NewLeadState = { prefill: form, prefillLabels: labels };
@@ -224,17 +256,7 @@ function QuickAddLeadForm({ onClose }: { onClose: () => void }) {
         {/* One column: a long chip truncates instead of pushing into the next field. */}
         <div className="grid min-w-0 grid-cols-1 content-start gap-2">
           <Label>Course of interest</Label>
-          <Combobox
-            value={form.primary_course}
-            onChange={onPickCourse}
-            options={courseOptions}
-            placeholder="Select course"
-            searchPlaceholder="Search courses…"
-            emptyText="No courses found."
-            onSearchChange={setCourseSearch}
-            loading={coursesQ.isFetching}
-            selectedLabel={labels.course}
-          />
+          {coursePicker}
           {courseChips.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {courseChips.map((p) => (
@@ -288,27 +310,23 @@ function QuickAddLeadForm({ onClose }: { onClose: () => void }) {
       </form>
       {/* Outside the form: its buttons would submit it. */}
       {phoneMatches.length > 0 && (
-        <div className="max-h-64 overflow-y-auto">
-          <PhoneMatchBox
-            matches={phoneMatches}
-            courses={form.primary_course ? [Number(form.primary_course)] : []}
-            creating
-            saving={saving}
-            onSaveAnyway={() => save(true)}
-          />
-        </div>
+        <PhoneMatchBox matches={phoneMatches} existing={existing} coursePicker={coursePicker} />
       )}
       <DialogFooter className="sm:justify-between">
         <Button type="button" variant="ghost" onClick={openFullPage}>
           <Maximize2 /> Open full page
         </Button>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving || existing.running}>
             Cancel
           </Button>
-          <Button type="submit" form="quick-add-lead" variant="brand" disabled={saving}>
-            {saving ? "Saving…" : "Save lead"}
-          </Button>
+          {phoneMatches.length > 0 ? (
+            <ExistingLeadButtons existing={existing} saving={saving} onSaveNew={() => save(true)} />
+          ) : (
+            <Button type="submit" form="quick-add-lead" variant="brand" disabled={saving}>
+              {saving ? "Saving…" : "Save lead"}
+            </Button>
+          )}
         </div>
       </DialogFooter>
     </>

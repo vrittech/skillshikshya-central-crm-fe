@@ -1097,18 +1097,36 @@ export interface ApiTeamsLicenceParams {
   student?: number;
 }
 
-/** A lead found by phone number. */
+/** Where a lead found by phone is: its tab, or a student. */
+export type ApiPhoneMatchState =
+  | "new"
+  | "responded"
+  | "ledger"
+  | "dead"
+  | "not_interested"
+  | "next_batch"
+  | "archived"
+  | "student";
+
+/** A lead found by phone number, with the fields the New lead form can put on it. */
 export interface ApiPhoneMatch {
   id: number;
   reference_number: string;
   full_name: string;
+  username: string | null;
   phone: string | null;
   secondary_phone: string | null;
   email: string | null;
+  address: string | null;
+  landmark: string | null;
+  heard_from: string | null;
+  visited_office: boolean;
+  assigned_counselor: number | null;
   counselor_name: string | null;
   status_name: string | null;
   is_converted: boolean;
   is_archived: boolean;
+  state: ApiPhoneMatchState;
   created_at: string;
   enquiries: {
     id: number;
@@ -1119,6 +1137,23 @@ export interface ApiPhoneMatch {
   }[];
 }
 
+
+/** POST /leads/{id}/enquired-again/: the New lead form put on the lead it found. */
+export interface ApiEnquiredAgain {
+  /** Lead fields to save, as an edit of the lead. */
+  updates?: Partial<
+    Pick<
+      ApiLeadPayload,
+      "full_name" | "username" | "email" | "secondary_phone" | "address" | "landmark" | "heard_from" | "visited_office"
+    >
+  >;
+  /** A new enquiry for each. */
+  courses?: number[];
+  source?: number | null;
+  note?: string;
+  /** Dead, set aside or archived: back to Responded. */
+  bring_back?: boolean;
+}
 
 /** A voice note on an enquiry. The recording plays from voice-notes/{id}/audio/. */
 export interface ApiVoiceNote {
