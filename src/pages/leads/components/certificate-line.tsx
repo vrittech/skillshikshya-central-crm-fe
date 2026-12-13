@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRole } from "@/context/role";
 import { useCertificates, useGiveCertificates } from "@/hooks/use-certificates";
-import { canSit, localToday } from "@/lib/seats";
+import { canSit } from "@/lib/seats";
 import type { ApiEnrollment } from "@/types/leads-api";
-import { IssueButtons, IssueDateField } from "../../certificates/issue-options";
+import { IssueButtons, IssueDateField, issueReady, useIssueDate } from "../../certificates/issue-options";
 
 /** Give this student the certificate of the batch they sit in: saved only, or saved and emailed. */
 function GiveCertificateDialog({
@@ -19,7 +19,8 @@ function GiveCertificateDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const [day, setDay] = useState(localToday);
+  const issue = useIssueDate();
+  const canEarly = useRole().can("certificates.issue_early");
   const give = useGiveCertificates();
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -30,9 +31,9 @@ function GiveCertificateDialog({
             {[enrollment.course_name, enrollment.current_batch_name].filter(Boolean).join(" · ")}
           </DialogDescription>
         </DialogHeader>
-        <IssueDateField value={day} onChange={setDay} />
+        <IssueDateField issue={issue} />
         <IssueButtons
-          disabled={!day || enrollment.current_batch == null}
+          disabled={!issueReady(issue, canEarly) || enrollment.current_batch == null}
           pending={give.isPending}
           sending={!!give.variables?.send}
           onCancel={onClose}
@@ -42,7 +43,8 @@ function GiveCertificateDialog({
               {
                 courseBatch: enrollment.current_batch,
                 enrollments: [enrollment.id],
-                completedOn: day,
+                completedOn: issue.day,
+                earlyReason: issue.earlyReason || undefined,
                 send,
               },
               { onSuccess: onClose },

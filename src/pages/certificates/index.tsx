@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { EarlyBadge } from "@/components/certificate-actions";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ import { GiveCertificatesDialog } from "./give-certificates-dialog";
 
 const PAGE_SIZE = 25;
 
-type StatusFilter = "all" | "valid" | "cancelled";
+type StatusFilter = "all" | "valid" | "cancelled" | "early";
 
 /** Every completion certificate in the workspace: give, open, send again, cancel. */
 export default function CertificatesPage() {
@@ -62,7 +63,8 @@ export default function CertificatesPage() {
     () => ({
       page,
       page_size: PAGE_SIZE,
-      status: status === "all" ? undefined : status,
+      status: status === "all" || status === "early" ? undefined : status,
+      early: status === "early" || undefined,
       search: q || undefined,
     }),
     [page, status, q],
@@ -107,6 +109,7 @@ export default function CertificatesPage() {
               <SelectItem value="all">All</SelectItem>
               <SelectItem value="valid">Valid</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
+              <SelectItem value="early">Issued early</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -146,6 +149,7 @@ export default function CertificatesPage() {
                   <TableRow key={c.id} className={cn(cancelled && "opacity-70")}>
                     <TableCell>
                       <p className="font-mono text-xs font-semibold">{c.number}</p>
+                      <EarlyBadge certificate={c} className="mt-1 block" />
                       {!cancelled && c.email_sent_at == null && (
                         <Badge variant="warning" className="mt-1">
                           Not sent

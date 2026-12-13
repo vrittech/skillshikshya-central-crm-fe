@@ -65,12 +65,13 @@ export const certificatesService = {
     return data;
   },
 
-  async give(courseBatch: number, enrollments: number[], { completedOn, send }: GiveCertificatesOptions) {
+  async give(courseBatch: number, enrollments: number[], { completedOn, earlyReason, send }: GiveCertificatesOptions) {
     const { data } = await api.post<GiveCertificatesResult>("/certificates/give/", {
       course_batch: courseBatch,
       enrollments,
       send,
       ...(completedOn ? { completed_on: completedOn } : {}),
+      ...(earlyReason ? { early_reason: earlyReason } : {}),
     });
     return data;
   },

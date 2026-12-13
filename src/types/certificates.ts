@@ -22,12 +22,19 @@ export interface Certificate {
   /** null = saved only, never emailed. */
   email_sent_at: string | null;
   email_attempts: number;
+  /** Dated after the day it was given; early_reason says why. */
+  issued_early: boolean;
+  early_reason: string;
+  /** When the student was found to have left the batch before completed_on. */
+  left_early_noticed_at: string | null;
 }
 
 export interface CertificateListParams {
   course_batch?: number;
   enrollment?: number;
   status?: "valid" | "cancelled";
+  /** Live certificates dated after today. */
+  early?: boolean;
   search?: string;
   page?: number;
   page_size?: number;
@@ -36,6 +43,8 @@ export interface CertificateListParams {
 /** POST /certificates/give/: the date on the certificate (today when left out), and Save and send or Save only. */
 export interface GiveCertificatesOptions {
   completedOn?: string;
+  /** Needed when completedOn is after today (issuing early). */
+  earlyReason?: string;
   send: boolean;
 }
 
