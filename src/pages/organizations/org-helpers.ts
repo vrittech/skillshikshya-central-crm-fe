@@ -13,6 +13,7 @@ export function targetOf(lead: ApiLead): LeadActionTarget {
     assignedTo: lead.assigned_counselor != null ? String(lead.assigned_counselor) : null,
     assignedToName: lead.assigned_counselor_name,
     primaryPhone: lead.phone || lead.first_contact?.phone || undefined,
+    secondaryPhone: lead.secondary_phone,
     email: lead.email || undefined,
   };
 }

@@ -444,6 +444,7 @@ export default function LeadsPage() {
         ) : (
           <LeadTable
             leads={items}
+            search={filters.search}
             tab={tab}
             action={openAction}
             selected={selected}

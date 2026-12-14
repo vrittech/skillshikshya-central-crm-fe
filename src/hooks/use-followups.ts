@@ -128,7 +128,7 @@ export function useFollowUps({
     leadName: f.lead_name,
     name: f.lead_full_name ?? f.lead_name,
     username: f.lead_username || undefined,
-    phone: f.lead_phone ?? "",
+    phone: f.phone || f.lead_phone || "",
     purpose: f.purpose ?? undefined,
     dueAt: f.scheduled_at,
     assignedToName: f.assigned_to_name,

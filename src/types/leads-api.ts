@@ -325,6 +325,8 @@ export interface ApiFollowup {
   notes?: string | null;
   /** The logged call this follow-up came from. */
   call?: number | null;
+  /** The number to call when it is not the lead's phone (the one that call was on). */
+  phone?: string;
   created_by_name?: string | null;
   created_at?: string;
   /** How many times it was missed and moved to the next day, and the day it was first due. */
@@ -779,6 +781,8 @@ export interface ApiFollowupListRow {
   lead_full_name?: string;
   lead_username?: string | null;
   lead_phone?: string;
+  /** The number to call when it is not the lead's phone. */
+  phone?: string;
   assigned_to: number | null;
   assigned_to_name?: string;
   scheduled_at: string;
