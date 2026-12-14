@@ -307,6 +307,7 @@ export interface LeadListItem {
   name: string;
   username?: string;
   primaryPhone: string;
+  secondaryPhone?: string;
   email?: string;
   source: LeadSourceCode;
   campaign?: string;

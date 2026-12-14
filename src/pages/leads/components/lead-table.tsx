@@ -36,7 +36,7 @@ import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { useChangeLeadStatus } from "@/hooks/use-lead-status-change";
 import { useCounselors } from "@/hooks/use-users";
 import { formatDate, formatDateTime, formatDue, formatPhone, formatTime, isDueToday, isOverdue, relativeToToday, timeAgo } from "@/lib/leads-format";
-import { telHref, whatsappHref } from "@/lib/phone";
+import { phoneMatchesSearch, telHref, whatsappHref } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import type { LeadListItem, LeadTab } from "@/types/leads";
 import type { ApiLeadAction } from "@/types/leads-api";
@@ -48,6 +48,8 @@ export type { LeadTab } from "@/types/leads";
 
 interface Props {
   leads: LeadListItem[];
+  /** The search typed: a lead found by its secondary phone shows that number. */
+  search?: string;
   /** New: leads nobody has answered yet. Responded: the rest. */
   tab: LeadTab;
   /** The open action tab's action (Settings › Actions). */
@@ -81,6 +83,22 @@ const EMPTY: Record<"new" | "responded" | "dead", string> = {
   responded: "No responded leads",
   dead: "No dead leads",
 };
+
+/** The lead's secondary phone when the search found it there, not in the phone. */
+function secondaryFound(lead: LeadListItem, search?: string): string | null {
+  const second = lead.secondaryPhone;
+  if (!search || !second) return null;
+  return phoneMatchesSearch(second, search) && !phoneMatchesSearch(lead.primaryPhone, search) ? second : null;
+}
+
+function SecondaryFound({ phone }: { phone: string }) {
+  return (
+    <div className="mt-1 flex items-center gap-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
+      <Badge variant="warning">Secondary phone</Badge>
+      <CopyText text={phone} display={formatPhone(phone)} label="Secondary phone" />
+    </div>
+  );
+}
 
 function copyPhone(phone: string) {
   void navigator.clipboard.writeText(phone).then(
@@ -278,10 +296,12 @@ function AsideRow({
   open,
   canBringBack,
   showActivity,
+  search,
   onToggle,
   onOpen,
 }: {
   lead: LeadListItem;
+  search?: string;
   selected: boolean;
   open: boolean;
   canBringBack: boolean;
@@ -291,6 +311,7 @@ function AsideRow({
 }) {
   const bringBack = useBringBack();
   const phone = lead.primaryPhone;
+  const found = secondaryFound(lead, search);
   return (
     <TableRow
       onClick={() => onOpen(lead.id)}
@@ -353,6 +374,7 @@ function AsideRow({
         ) : (
           <span className="text-muted-foreground text-sm">{lead.email ?? "—"}</span>
         )}
+        {found && <SecondaryFound phone={found} />}
       </TableCell>
       <TableCell>
         <Arrived at={lead.createdAt} />
@@ -396,6 +418,7 @@ function AsideRow({
 /** Leads with Call, WhatsApp, Log call and Convert or Payment on every row. A click opens the side panel. */
 export function LeadTable({
   leads,
+  search,
   tab,
   action,
   selected,
@@ -479,6 +502,7 @@ export function LeadTable({
                 open={openId === lead.id}
                 canBringBack={can.edit}
                 showActivity={showActivity}
+                search={search}
                 onToggle={onToggle}
                 onOpen={onOpen}
               />
@@ -488,6 +512,7 @@ export function LeadTable({
             const overdue = !!lead.nextFollowUpAt && isOverdue(lead.nextFollowUpAt) && !followUpDone;
             const isSelected = selected.has(lead.id);
             const phone = lead.primaryPhone;
+            const found = secondaryFound(lead, search);
             const badged = lead.origin === "walk_in" || lead.origin === "counseling";
             return (
               <TableRow
@@ -562,6 +587,7 @@ export function LeadTable({
                         </>
                       )}
                     </div>
+                    {found && <SecondaryFound phone={found} />}
                     {lead.primaryCourse && (
                       <p className="mt-0.5 line-clamp-1 text-sm" title={[lead.primaryCourse, lead.campaign].filter(Boolean).join(" · ")}>
                         {lead.primaryCourse}

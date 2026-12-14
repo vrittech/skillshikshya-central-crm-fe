@@ -57,6 +57,7 @@ export interface LeadActionTarget {
   /** Numeric backend id — required to persist actions on the live path. */
   apiId?: number;
   primaryPhone?: string;
+  secondaryPhone?: string | null;
   email?: string;
   isConverted?: boolean;
   primaryCourseId?: number | string | null;

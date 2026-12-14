@@ -41,6 +41,11 @@ function numberDigits(text: string): string {
   return digits;
 }
 
+/** The same number however each was typed: "+977 980-0000001" is "9800000001". */
+export function sameNumber(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && numberDigits(a) === numberDigits(b);
+}
+
 /** A search that is only a number finds the phone however either was typed: 980029 finds 980-0290000. */
 export function phoneMatchesSearch(phone: string | null | undefined, search: string): boolean {
   if (!phone || !/^\+?[\d\s\-().]+$/.test(search.trim())) return false;

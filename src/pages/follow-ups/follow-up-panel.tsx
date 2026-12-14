@@ -43,7 +43,7 @@ import {
   relativeToToday,
   splitFollowUp,
 } from "@/lib/leads-format";
-import { telHref, whatsappHref } from "@/lib/phone";
+import { sameNumber, telHref, whatsappHref } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/pages/leads/components/lead-badges";
 import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
@@ -404,6 +404,9 @@ function PanelBody({ target }: { target: FollowUpTarget }) {
   const canLog = can("leads.log_activity");
   const course =
     lead?.courseInterests.find((c) => c.isPrimary)?.courseName ?? lead?.courseInterests[0]?.courseName;
+  // The number to call: the one the call that made this follow-up was on, else the lead's phone.
+  const phone = current?.phone || lead?.primaryPhone;
+  const onSecondary = !!current?.phone && sameNumber(current.phone, lead?.secondaryPhone);
 
   if (isLoading || followupsQ.isLoading) {
     return (
@@ -444,19 +447,19 @@ function PanelBody({ target }: { target: FollowUpTarget }) {
           <>
             <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
               <SourceIcon name={lead.sourceName} campaign={lead.campaign} />
-              {lead.primaryPhone && (
+              {phone && (
                 <CopyText
-                  text={lead.primaryPhone}
-                  display={formatPhone(lead.primaryPhone)}
+                  text={phone}
+                  display={onSecondary ? `${formatPhone(phone)} · Secondary` : formatPhone(phone)}
                   label="Phone"
                   className="shrink-0"
                 />
               )}
-              {lead.primaryPhone && lead.username && <span>·</span>}
+              {phone && lead.username && <span>·</span>}
               {lead.username && <CopyText text={lead.username} label="Username" />}
-              {course && (lead.primaryPhone || lead.username) && <span>·</span>}
+              {course && (phone || lead.username) && <span>·</span>}
               {course && <span className="truncate">{course}</span>}
-              {!lead.primaryPhone && !lead.username && !course && <span>—</span>}
+              {!phone && !lead.username && !course && <span>—</span>}
             </div>
             {(lead.statusName || lead.origin) && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -471,15 +474,15 @@ function PanelBody({ target }: { target: FollowUpTarget }) {
       <SheetBody className="space-y-6">
         {lead && (
           <div className="grid grid-cols-3 gap-2">
-            {lead.primaryPhone && (
+            {phone && (
               <>
                 <Button variant="outline" asChild>
-                  <a href={telHref(lead.primaryPhone)}>
+                  <a href={telHref(phone)}>
                     <Phone /> Call
                   </a>
                 </Button>
                 <Button variant="outline" asChild>
-                  <a href={whatsappHref(lead.primaryPhone)} target="_blank" rel="noopener noreferrer">
+                  <a href={whatsappHref(phone)} target="_blank" rel="noopener noreferrer">
                     <MessageCircle /> WhatsApp
                   </a>
                 </Button>
@@ -586,6 +589,8 @@ function PanelBody({ target }: { target: FollowUpTarget }) {
           apiId: target.leadApiId,
           fullName: lead?.fullName,
           primaryPhone: lead?.primaryPhone,
+          secondaryPhone: lead?.secondaryPhone,
+          callPhone: current?.phone,
           // Unknown until the lead loads; the server still checks.
           assignedTo: lead ? lead.assignedTo : undefined,
           assignedToName: lead?.assignedToName,

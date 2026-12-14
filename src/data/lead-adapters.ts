@@ -167,6 +167,7 @@ export function adaptApiLeadToListItem(api: ApiLead): LeadListItem {
     name: api.full_name ?? "",
     username: api.username ?? undefined,
     primaryPhone: api.phone,
+    secondaryPhone: api.secondary_phone ?? undefined,
     email: api.email ?? undefined,
     source: "manual_entry",
     sourceName: api.source_name,

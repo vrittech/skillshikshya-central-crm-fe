@@ -1,4 +1,4 @@
-import { PhoneMissed } from "lucide-react";
+import { Phone, PhoneMissed } from "lucide-react";
 import { useState } from "react";
 import { Chip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import { useRole } from "@/context/role";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
 import { parseCallTime } from "@/lib/call-time";
-import { followUpIso, splitFollowUp } from "@/lib/leads-format";
+import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
+import { sameNumber } from "@/lib/phone";
 import { NEXT_ACTIONS, minutesFromNow } from "@/lib/quick-times";
 import {
   DirectionChips,
@@ -46,6 +47,19 @@ export interface LogCallLead extends CounselorOf {
   apiId?: number;
   fullName?: string;
   primaryPhone?: string | null;
+  secondaryPhone?: string | null;
+  /** The number to start on: a follow-up's, when it is not the lead's phone. */
+  callPhone?: string | null;
+}
+
+/** The numbers a call can be on, each once however it was typed. */
+function numbersOf(...phones: (string | null | undefined)[]): string[] {
+  const found: string[] = [];
+  for (const phone of phones) {
+    const number = phone?.trim();
+    if (number && !found.some((f) => sameNumber(f, number))) found.push(number);
+  }
+  return found;
 }
 
 /** A picked lead's counselor, from the lead list. */
@@ -123,13 +137,25 @@ function LogCallForm({
   const [leadSearch, setLeadSearch] = useState("");
   const leadOptionsQ = useLeadOptions(pickLead ? leadSearch : "");
   const [pickedPhone, setPickedPhone] = useState<string | null>(null);
+  const [pickedSecondary, setPickedSecondary] = useState<string | null>(null);
   const [pickedCounselor, setPickedCounselor] = useState<CounselorOf | null>(null);
   const pickCheck = useCounselorCheck(pickedCounselor);
+  // The number the call was on: the lead's phone, its second phone, or a follow-up's.
+  const secondary = pickLead ? pickedSecondary : lead?.secondaryPhone;
+  const numbers = pickLead
+    ? numbersOf(pickedPhone, pickedSecondary)
+    : numbersOf(lead?.primaryPhone, lead?.secondaryPhone, lead?.callPhone);
+  const [number, setNumber] = useState<string | null>(null);
+  const chosen =
+    numbers.find((n) => sameNumber(n, number)) ??
+    numbers.find((n) => sameNumber(n, lead?.callPhone)) ??
+    numbers[0] ??
+    null;
   const target: LogCallLead | null = pickLead
     ? pickedLead
-      ? { apiId: Number(pickedLead), primaryPhone: pickedPhone }
+      ? { apiId: Number(pickedLead), primaryPhone: chosen }
       : null
-    : lead;
+    : lead && { ...lead, primaryPhone: chosen };
   const logCall = useLogCall(target);
   const notReceived = useCallNotReceived(target);
   const set = <K extends keyof CallDraft>(k: K, v: CallDraft[K]) => setCall((c) => ({ ...c, [k]: v }));
@@ -198,6 +224,8 @@ function LogCallForm({
                 const picked = leadOptionsQ.leads.find((l) => String(l.id) === v);
                 setPickedLead(v);
                 setPickedPhone(picked?.phone ?? null);
+                setPickedSecondary(picked?.secondary_phone ?? null);
+                setNumber(null);
                 setPickedCounselor(counselorOf(picked));
               }}
               onSearchChange={setLeadSearch}
@@ -239,6 +267,19 @@ function LogCallForm({
 
       <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
         <div className="grid content-start gap-4">
+          {numbers.length > 1 && (
+            <div className="grid gap-2">
+              <Label>Number</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {numbers.map((n) => (
+                  <Chip key={n} active={n === chosen} onClick={() => setNumber(n)}>
+                    <Phone /> {formatPhone(n)}
+                    {sameNumber(n, secondary) && " · Secondary"}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid gap-2">
             <Label>Direction</Label>
             <DirectionChips value={call.direction} onChange={(v) => set("direction", v)} />
@@ -306,6 +347,7 @@ function LogCallForm({
           onCancel={() => {
             setPickedLead("");
             setPickedPhone(null);
+            setPickedSecondary(null);
             setPickedCounselor(null);
           }}
           onAssigned={pickCheck.assigned}
