@@ -223,8 +223,6 @@ function AddCostDialog({
 function openItems(c: BatchClosingChecklist) {
   const parts: string[] = [];
   if (c.pending.length) parts.push(`Pending ${c.pending.length}`);
-  if (c.attendance_none_taken) parts.push("Attendance not taken");
-  else if (c.attendance_missing.length) parts.push(`Attendance ${c.attendance_missing.length}`);
   if (c.teams.length) parts.push(`Teams ${c.teams.length}`);
   return parts.join(" · ");
 }

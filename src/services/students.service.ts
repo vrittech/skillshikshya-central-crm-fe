@@ -1,9 +1,6 @@
 import { api } from "@/lib/api";
 import type { Paginated } from "@/types";
 import type {
-  ApiAttendance,
-  ApiAttendancePayload,
-  ApiAttendanceProfile,
   ApiDuePart,
   ApiEnrollment,
   ApiEnrollmentPayload,
@@ -11,7 +8,6 @@ import type {
   ApiStudent,
   ApiStudentDocument,
   ApiStudentPayload,
-  AttendanceListParams,
 } from "@/types/leads-api";
 
 export interface StudentListParams {
@@ -83,34 +79,7 @@ export const studentsService = {
     URL.revokeObjectURL(url);
   },
 
-  // ---- attendance ----
-  async attendanceProfile(studentId: number, course?: number) {
-    const { data } = await api.get<ApiAttendanceProfile>(
-      `/students/${studentId}/attendance_profile/`,
-      { params: course ? { course } : {} },
-    );
-    return data;
-  },
-  async attendance(studentId: number, params: AttendanceListParams = {}) {
-    const { data } = await api.get<Paginated<ApiAttendance>>(`/students/${studentId}/attendance/`, {
-      params,
-    });
-    return data;
-  },
-  async markAttendance(studentId: number, payload: ApiAttendancePayload) {
-    const { data } = await api.post<ApiAttendance>(`/students/${studentId}/attendance/`, payload);
-    return data;
-  },
-  async updateAttendance(studentId: number, id: number, payload: ApiAttendancePayload) {
-    const { data } = await api.patch<ApiAttendance>(
-      `/students/${studentId}/attendance/${id}/`,
-      payload,
-    );
-    return data;
-  },
-  async deleteAttendance(studentId: number, id: number) {
-    await api.delete(`/students/${studentId}/attendance/${id}/`);
-  },
+
 
   // ---- documents ----
   async documents(studentId: number) {

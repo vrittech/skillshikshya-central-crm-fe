@@ -394,8 +394,6 @@ export interface BatchClosingChecklist {
   ready: boolean;
   closed_anyway: boolean;
   pending: string[];
-  attendance_none_taken: boolean;
-  attendance_missing: string[];
   teams: string[];
   owing_count: number;
   owing_total: string;
@@ -419,13 +417,6 @@ export interface BatchCloseCheck {
   completing: (BatchCheckPerson & { status: string; status_display: string })[];
   /** Still pending for the batch: open until cancelled or moved. */
   pending: (BatchCheckPerson & { status: string; status_display: string })[];
-  attendance: {
-    days: number;
-    last_day: string | null;
-    none_taken: boolean;
-    missing: (BatchCheckPerson & { missing: number; dates: string[] })[];
-    ready: boolean;
-  };
   teams: (BatchCheckPerson & {
     licence: number;
     account: string;
@@ -437,27 +428,69 @@ export interface BatchCloseCheck {
   owing: { count: number; total: string; people: (BatchCheckPerson & { owed: string })[] } | null;
 }
 
-export type AttendanceMark = "present" | "absent";
-
-export interface BatchRegisterRow extends BatchCheckPerson {
-  /** Student record id; null when the enrollment has none, so it can't be marked. */
-  student: number | null;
-  since: string | null;
-  status: AttendanceMark | null;
-  present: number;
-  absent: number;
-  total: number;
+/** GET /course-batches/by-course/: every course with its batches counted. */
+export interface CourseBatchSummary {
+  id: number;
+  name: string;
+  course_type: CourseType;
+  full_amount: string;
+  category_names: string[];
+  batches: number;
+  running: number;
+  upcoming: number;
+  closed: number;
+  /** Students sitting in its batches now. */
+  students: number;
+  next_start: string | null;
+  last_start: string | null;
 }
 
-/** GET /course-batches/{id}/attendance/?date= */
-export interface BatchRegister {
+/** One paid-status bucket of the batch sheet (apps/course/sheet.py). */
+export type SheetPaidStatus = "full" | "above_half" | "half" | "below_half" | "unpaid";
+
+/** A student's row on the batch sheet. Money fields come only with the payment right. */
+export interface BatchSheetRow {
+  enrollment: number;
+  lead: number;
+  student: number | null;
+  student_id: string | null;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  /** Office, Online or Hybrid, or empty. */
+  mode: string;
+  status: string;
+  paused: boolean;
+  shift_name: string | null;
+  how: string;
+  from_batch_name: string | null;
+  money_batch_name: string | null;
+  /** The newest call note, when it was and who wrote it. */
+  note: string;
+  note_at: string | null;
+  note_by: string;
+  listed_fee?: string;
+  standard_discount?: string;
+  additional_discount?: string;
+  to_pay?: string;
+  paid?: string;
+  left?: string;
+  paid_status?: SheetPaidStatus;
+  paid_status_display?: string;
+}
+
+/** GET /course-batches/{id}/sheet/ */
+export interface BatchSheet {
   batch: number;
-  date: string;
-  today: string;
-  closed: boolean;
-  /** Days with any mark in the batch, newest first. */
-  days: string[];
-  students: BatchRegisterRow[];
+  sees_money: boolean;
+  paid_statuses: { value: SheetPaidStatus; label: string }[];
+  totals: { count: number; paid?: string; left?: string; by_status?: Record<SheetPaidStatus, number> };
+  /** This batch's own students. */
+  students: BatchSheetRow[];
+  /** Students whose fees are on another batch (moved in or repeating). */
+  repeat: BatchSheetRow[];
+  paused: BatchSheetRow[];
 }
 
 /** GET /course-batches/{id}/money/ */

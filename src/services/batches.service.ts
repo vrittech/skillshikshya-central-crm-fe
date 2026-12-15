@@ -1,13 +1,13 @@
 import { api } from "@/lib/api";
 import type {
-  AttendanceMark,
   Batch,
   BatchCloseCheck,
   BatchCostPayload,
   BatchListParams,
   BatchMoney,
+  BatchSheet,
+  CourseBatchSummary,
   BatchPayload,
-  BatchRegister,
   BatchStudents,
   CourseBatch,
   CourseBatchListParams,
@@ -78,6 +78,18 @@ export const courseBatchesService = {
     return data;
   },
 
+  /** Every course with its batches counted, courses with batches first. */
+  async byCourse() {
+    const { data } = await api.get<CourseBatchSummary[]>("/course-batches/by-course/");
+    return data;
+  },
+
+  /** The batch laid out like the team's batch sheet. */
+  async sheet(id: number) {
+    const { data } = await api.get<BatchSheet>(`/course-batches/${id}/sheet/`);
+    return data;
+  },
+
   /** Fees, collected, owed, costs and profit, with the costs and close history. */
   async money(id: number) {
     const { data } = await api.get<BatchMoney>(`/course-batches/${id}/money/`);
@@ -108,22 +120,6 @@ export const courseBatchesService = {
   /** What is still open before the batch can close. */
   async closeCheck(id: number) {
     const { data } = await api.get<BatchCloseCheck>(`/course-batches/${id}/close-check/`);
-    return data;
-  },
-
-  /** The batch's register for one day (today when left out). */
-  async attendance(id: number, date?: string) {
-    const { data } = await api.get<BatchRegister>(`/course-batches/${id}/attendance/`, {
-      params: date ? { date } : {},
-    });
-    return data;
-  },
-
-  async markAttendance(
-    id: number,
-    payload: { date: string; marks: { student: number; status: AttendanceMark }[] },
-  ) {
-    const { data } = await api.post<BatchRegister>(`/course-batches/${id}/attendance/`, payload);
     return data;
   },
 

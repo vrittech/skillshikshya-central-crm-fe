@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBatchCloseCheck, useCloseBatch } from "@/hooks/use-batches";
-import { formatDate, formatNPR } from "@/lib/leads-format";
+import { formatNPR } from "@/lib/leads-format";
 import type { BatchCloseCheck, CourseBatch } from "@/types";
 
 function Section({
@@ -57,7 +57,7 @@ function People({ rows }: { rows: { key: string | number; enrollment: number; na
 }
 
 function Checklist({ check }: { check: BatchCloseCheck }) {
-  const { completing, pending, attendance, teams, owing } = check;
+  const { completing, pending, teams, owing } = check;
 
   return (
     <div className="space-y-3 rounded-lg border p-3">
@@ -88,33 +88,6 @@ function Checklist({ check }: { check: BatchCloseCheck }) {
           />
         </Section>
       )}
-
-      <Section
-        title="Attendance"
-        done={attendance.ready}
-        state={
-          attendance.none_taken
-            ? "Not taken"
-            : attendance.missing.length
-              ? `${attendance.missing.length} missing`
-              : "Done"
-        }
-      >
-        {attendance.days > 0 && (
-          <p className="text-muted-foreground mt-1 text-xs">
-            {attendance.days} {attendance.days === 1 ? "day" : "days"} · Last{" "}
-            {formatDate(attendance.last_day ?? undefined)}
-          </p>
-        )}
-        <People
-          rows={attendance.missing.map((m) => ({
-            key: m.enrollment,
-            enrollment: m.enrollment,
-            name: m.name,
-            note: `${m.missing} ${m.missing === 1 ? "day" : "days"} missing`,
-          }))}
-        />
-      </Section>
 
       <Section
         title="Teams licences"
