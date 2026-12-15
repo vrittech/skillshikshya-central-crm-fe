@@ -314,6 +314,7 @@ export interface BatchProfitFigures {
 export interface BatchProfitRow extends BatchProfitFigures {
   batch: number;
   coursebatch_id: string;
+  batch_number?: string;
   name: string;
   course_name: string;
   status: "upcoming" | "running" | "closed";

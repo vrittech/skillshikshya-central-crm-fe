@@ -196,7 +196,7 @@ export default function BatchProfitPage() {
                       {r.name}
                     </Link>
                     <p className="text-muted-foreground text-xs">
-                      <span className="font-mono">{r.coursebatch_id}</span> · {r.course_name}
+                      <span className="font-mono">{r.batch_number || r.coursebatch_id}</span> · {r.course_name}
                     </p>
                   </TableCell>
                   <TableCell>

@@ -149,7 +149,7 @@ function CourseBatchesTab({ canAdd, canChange, canDelete }: TabPerms) {
           <div className="relative max-w-sm min-w-[16rem]">
             <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
             <Input
-              placeholder="Search name or batch ID…"
+              placeholder="Search name or batch number…"
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -210,7 +210,7 @@ function CourseBatchesTab({ canAdd, canChange, canDelete }: TabPerms) {
           <TableHeader>
             <TableRow>
               <TableHead>Batch</TableHead>
-              <TableHead>Batch ID</TableHead>
+              <TableHead>Batch number</TableHead>
               <TableHead>Course</TableHead>
               <TableHead>Shift</TableHead>
               <TableHead>Runs</TableHead>
@@ -250,11 +250,11 @@ function CourseBatchesTab({ canAdd, canChange, canDelete }: TabPerms) {
                     {cb.name}
                   </Link>
                   <div className="text-muted-foreground text-xs">
-                    {cb.mode === "online" ? "Online" : "Physical"}
+                    {cb.mode_display ?? "—"}
                     {cb.trainer ? ` · ${cb.trainer}` : ""}
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-sm">{cb.coursebatch_id}</TableCell>
+                <TableCell className="font-mono text-sm">{cb.code ?? cb.coursebatch_id}</TableCell>
                 <TableCell>{cb.course_name ?? "—"}</TableCell>
                 <TableCell className="text-sm">
                   {cb.batch_name || "—"}

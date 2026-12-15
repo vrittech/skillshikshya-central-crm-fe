@@ -244,6 +244,10 @@ export interface CourseBatch {
   name: string;
   /** Auto-generated on the backend, e.g. `PY-2026-001`. Read-only. */
   coursebatch_id: string;
+  /** The number the team gives the batch (unique within its course). */
+  batch_number?: string;
+  /** The batch number, else coursebatch_id: what the batch is called by. */
+  code?: string;
   course: number;
   course_name?: string;
   batch: number | null;
@@ -256,6 +260,9 @@ export interface CourseBatch {
   /** Number of seats. Required; null only on older batches made before that, which take no one. */
   capacity: number | null;
   mode: CourseBatchMode;
+  /** The learning mode (Settings › Learning modes). */
+  learning_mode?: number | null;
+  /** The learning mode's name; the old Physical/Online for a batch without one. */
   mode_display?: string;
   status: CourseBatchStatus;
   status_display?: string;
@@ -471,11 +478,12 @@ export type CourseBatchPayload = Partial<
   Pick<
     CourseBatch,
     | "name"
+    | "batch_number"
     | "course"
     | "start_date"
     | "end_date"
     | "capacity"
-    | "mode"
+    | "learning_mode"
     | "status"
     | "trainer"
     | "is_active"

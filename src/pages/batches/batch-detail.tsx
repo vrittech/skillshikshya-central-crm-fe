@@ -191,7 +191,7 @@ export default function BatchDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="font-general-sans text-sm text-neutral-500">
-              {batch.coursebatch_id}
+              {batch.code ?? batch.coursebatch_id}
             </p>
             <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">
               {batch.name}
