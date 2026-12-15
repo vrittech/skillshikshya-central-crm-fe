@@ -81,8 +81,8 @@ export function useCreateCourseBatch() {
   return useMutation({
     mutationFn: (payload: CourseBatchPayload) => courseBatchesService.create(payload),
     onSuccess: (cb) => {
-      // coursebatch_id is generated server-side — show it so it can be quoted to the lead.
-      toast.success(`Batch "${cb.name}" created`, { description: cb.coursebatch_id });
+      // Its number (or the generated ID), so it can be quoted to the lead.
+      toast.success(`Batch "${cb.name}" created`, { description: cb.code ?? cb.coursebatch_id });
       void qc.invalidateQueries({ queryKey: ["course-batches"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not create batch")),

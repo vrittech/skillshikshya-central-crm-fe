@@ -27,9 +27,9 @@ import {
   useUpdateCourseBatch,
 } from "@/hooks/use-batches";
 import { useCourses } from "@/hooks/use-courses";
+import { useLearningModes } from "@/hooks/use-lead-config";
 import type {
   CourseBatch,
-  CourseBatchMode,
   CourseBatchPayload,
   CourseBatchStatus,
 } from "@/types";
@@ -38,6 +38,7 @@ import { BatchDialog } from "./batch-dialog";
 
 interface FormState {
   name: string;
+  batch_number: string;
   course: string;
   /** Shift (time slot) ids, in the order picked. The first is the batch's main shift. */
   shifts: string[];
@@ -45,7 +46,8 @@ interface FormState {
   end_date: string;
   /** Seats as typed. Required, 1 or more. */
   capacity: string;
-  mode: CourseBatchMode;
+  /** The learning mode's id (Settings › Learning modes), or empty. */
+  learning_mode: string;
   status: CourseBatchStatus;
   trainer: string;
   is_active: boolean;
@@ -53,12 +55,13 @@ interface FormState {
 
 const EMPTY: FormState = {
   name: "",
+  batch_number: "",
   course: "",
   shifts: [],
   start_date: "",
   end_date: "",
   capacity: "",
-  mode: "physical",
+  learning_mode: "",
   status: "upcoming",
   trainer: "",
   is_active: true,
@@ -85,6 +88,18 @@ export function CourseBatchDialog({
   const coursesQ = useCourses(1, 50, courseSearch);
   const batchesQ = useBatches({ page_size: 100, is_active: true });
   const slots = batchesQ.data?.results ?? [];
+  const modesQ = useLearningModes(open);
+  // Active modes, and the batch's own even if it was switched off since.
+  const modes = (modesQ.data?.results ?? []).filter(
+    (m) => m.is_active || String(m.id) === form.learning_mode,
+  );
+  // A new batch starts on Physical (or the first mode) once the modes are in.
+  useEffect(() => {
+    if (!open || courseBatch || form.learning_mode) return;
+    const active = (modesQ.data?.results ?? []).filter((m) => m.is_active);
+    const start = active.find((m) => m.name.trim().toLowerCase() === "physical") ?? active[0];
+    if (start) setForm((f) => ({ ...f, learning_mode: String(start.id) }));
+  }, [open, courseBatch, form.learning_mode, modesQ.data]);
   const create = useCreateCourseBatch();
   const update = useUpdateCourseBatch();
   const saving = create.isPending || update.isPending;
@@ -97,6 +112,7 @@ export function CourseBatchDialog({
       courseBatch
         ? {
             name: courseBatch.name,
+            batch_number: courseBatch.batch_number ?? "",
             course: String(courseBatch.course),
             shifts: courseBatch.shifts?.length
               ? courseBatch.shifts.map((s) => String(s.shift))
@@ -107,7 +123,7 @@ export function CourseBatchDialog({
             end_date: courseBatch.end_date ?? "",
             capacity:
               courseBatch.capacity == null ? "" : String(courseBatch.capacity),
-            mode: courseBatch.mode,
+            learning_mode: courseBatch.learning_mode == null ? "" : String(courseBatch.learning_mode),
             status: courseBatch.status,
             trainer: courseBatch.trainer ?? "",
             is_active: courseBatch.is_active,
@@ -125,13 +141,14 @@ export function CourseBatchDialog({
     if (missing || errors.capacity || errors.dates) return;
     const payload: CourseBatchPayload = {
       name: form.name.trim(),
+      batch_number: form.batch_number.trim(),
       course: Number(form.course),
       batch: Number(form.shifts[0]),
       shift_ids: form.shifts.map(Number),
       start_date: form.start_date || null,
       end_date: form.end_date || null,
       capacity: Number(form.capacity),
-      mode: form.mode,
+      learning_mode: form.learning_mode ? Number(form.learning_mode) : null,
       status: form.status,
       trainer: form.trainer.trim() || null,
       is_active: form.is_active,
@@ -184,7 +201,7 @@ export function CourseBatchDialog({
         </DialogHeader>
         <form onSubmit={submit} noValidate className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2 sm:col-span-2">
+            <div className="grid gap-2">
               <Label htmlFor="cohort-name" required>
                 Name
               </Label>
@@ -197,6 +214,16 @@ export function CourseBatchDialog({
                 onChange={(e) => set("name", e.target.value)}
               />
               <FieldError text={errors.name} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="cohort-number">Batch number</Label>
+              <Input
+                id="cohort-number"
+                placeholder="e.g. 12"
+                maxLength={50}
+                value={form.batch_number}
+                onChange={(e) => set("batch_number", e.target.value)}
+              />
             </div>
 
             <div className="grid gap-2">
@@ -321,15 +348,18 @@ export function CourseBatchDialog({
             <div className="grid gap-2">
               <Label>Mode</Label>
               <Select
-                value={form.mode}
-                onValueChange={(v) => set("mode", v as CourseBatchMode)}
+                value={form.learning_mode}
+                onValueChange={(v) => set("learning_mode", v)}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Pick a mode" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="physical">Physical</SelectItem>
-                  <SelectItem value="online">Online</SelectItem>
+                  {modes.map((m) => (
+                    <SelectItem key={m.id} value={String(m.id)}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
