@@ -4,7 +4,6 @@ import { apiErrorMessage } from "@/lib/api";
 import { batchesService, courseBatchesService } from "@/services/batches.service";
 import { globalListsService } from "@/services/global-lists.service";
 import type {
-  AttendanceMark,
   BatchCostPayload,
   BatchListParams,
   BatchMoney,
@@ -123,6 +122,24 @@ export function useBatchStudents(id: number | null) {
   });
 }
 
+/** Every course with its batches counted (the Batches page's course cards). */
+export function useCourseBatchSummary(enabled = true) {
+  return useQuery({
+    queryKey: ["course-batches", "by-course"],
+    queryFn: () => courseBatchesService.byCourse(),
+    enabled,
+  });
+}
+
+/** The batch as the team's batch sheet: each student's fees, paid, left and newest note. */
+export function useBatchSheet(id: number | null) {
+  return useQuery({
+    queryKey: ["course-batches", "sheet", id],
+    queryFn: () => courseBatchesService.sheet(id as number),
+    enabled: id != null,
+  });
+}
+
 export function useCourseBatch(id: number | null) {
   return useQuery({
     queryKey: ["course-batches", "detail", id],
@@ -205,37 +222,6 @@ export function useBatchCloseCheck(id: number | null, enabled = true) {
     queryKey: ["course-batches", "close-check", id],
     queryFn: () => courseBatchesService.closeCheck(id as number),
     enabled: id != null && enabled,
-  });
-}
-
-export function useBatchAttendance(id: number | null, date: string | null) {
-  return useQuery({
-    queryKey: ["course-batches", "attendance", id, date],
-    queryFn: () => courseBatchesService.attendance(id as number, date ?? undefined),
-    enabled: id != null,
-  });
-}
-
-export function useMarkBatchAttendance() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      ...payload
-    }: {
-      id: number;
-      date: string;
-      marks: { student: number; status: AttendanceMark }[];
-    }) => courseBatchesService.markAttendance(id, payload),
-    onSuccess: (register) => {
-      toast.success("Attendance saved");
-      qc.setQueryData(["course-batches", "attendance", register.batch, register.date], register);
-      // The panel opens on today under a null date key; refresh every day of this batch.
-      void qc.invalidateQueries({ queryKey: ["course-batches", "attendance", register.batch] });
-      void qc.invalidateQueries({ queryKey: ["course-batches", "close-check", register.batch] });
-      void qc.invalidateQueries({ queryKey: ["student"] });
-    },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not save attendance")),
   });
 }
 

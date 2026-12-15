@@ -1,5 +1,4 @@
 import {
-  CalendarCheck,
   ExternalLink,
   FileText,
   History,
@@ -33,15 +32,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -54,26 +44,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
-import { useCourses } from "@/hooks/use-courses";
 import { useTeamsLicences } from "@/hooks/use-teams";
 import { openInvoicePdf, useSendInvoices, useStudentInvoices } from "@/hooks/use-invoices";
 import { useLeadEnrollments } from "@/hooks/use-leads";
 import {
-  useAttendanceProfile,
-  useDeleteAttendance,
   useDeleteStudent,
-  useMarkAttendance,
   useStudent,
-  useStudentAttendance,
   useStudentDocuments,
 } from "@/hooks/use-students";
 import { copyText } from "@/lib/clipboard";
 import { formatDate, formatDateTime, formatNPR, formatPhone } from "@/lib/leads-format";
 import { telHref, whatsappHref } from "@/lib/phone";
-import { localToday } from "@/lib/seats";
 import { cn } from "@/lib/utils";
 import type { ApiInvoice } from "@/types/invoices";
-import type { ApiAttendanceStatus, ApiStudentStatus } from "@/types/leads-api";
+import type { ApiStudentStatus } from "@/types/leads-api";
 import { PaymentDialog } from "../leads/components/enrollment-dialogs";
 import { EmailComposer } from "../leads/components/email-composer";
 import { TeamsStateBadge } from "../leads/components/teams-licence";
@@ -287,164 +271,6 @@ function InvoicesTab({ studentId, email }: { studentId: number; email: string | 
   );
 }
 
-function AttendanceTab({ studentId }: { studentId: number }) {
-  const [courseFilter, setCourseFilter] = useState<string>("all");
-  const course = courseFilter === "all" ? undefined : Number(courseFilter);
-
-  const profileQ = useAttendanceProfile(studentId, course);
-  const recordsQ = useStudentAttendance(studentId, course ? { course } : {});
-  const coursesQ = useCourses(1, 100, "");
-  const mark = useMarkAttendance(studentId);
-  const removeRecord = useDeleteAttendance(studentId);
-
-  const [date, setDate] = useState(localToday);
-  const [status, setStatus] = useState<ApiAttendanceStatus>("present");
-  const [remarks, setRemarks] = useState("");
-
-  const profile = profileQ.data;
-  const records = recordsQ.data?.results ?? [];
-  const courses = coursesQ.data?.results ?? [];
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground text-sm">Attendance overview</p>
-        <Select value={courseFilter} onValueChange={setCourseFilter}>
-          <SelectTrigger className="h-8 w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All courses</SelectItem>
-            {courses.map((c) => (
-              <SelectItem key={c.id} value={String(c.id)}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {profileQ.isLoading ? (
-        <Skeleton className="h-20 w-full rounded-xl" />
-      ) : profile ? (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="Attendance" value={`${profile.attendance_percentage}%`} />
-            <Stat label="Present" value={`${profile.present_count}/${profile.total_classes}`} />
-            <Stat label="Current streak" value={profile.current_streak} />
-            <Stat label="Longest streak" value={profile.longest_streak} />
-          </div>
-
-          {profile.monthly_breakdown?.length > 0 && (
-            <div className="space-y-1.5">
-              {profile.monthly_breakdown.map((m) => (
-                <div key={m.month} className="flex items-center gap-3">
-                  <span className="text-muted-foreground w-16 font-mono text-xs">{m.month}</span>
-                  <div className="bg-secondary h-1.5 flex-1 overflow-hidden rounded-full">
-                    <div
-                      className="bg-brand h-full rounded-full"
-                      style={{ width: `${m.percentage}%` }}
-                    />
-                  </div>
-                  <span className="w-24 text-right text-xs tabular-nums">
-                    {m.present}/{m.total} · {m.percentage}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      ) : null}
-
-      <div className="space-y-3 rounded-xl border p-3">
-        <p className="text-sm font-semibold">Mark attendance</p>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <div className="grid gap-1.5">
-            <Label className="text-xs" required>Date</Label>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label className="text-xs" required>Status</Label>
-            <Select value={status} onValueChange={(v) => setStatus(v as ApiAttendanceStatus)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="present">Present</SelectItem>
-                <SelectItem value="absent">Absent</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label className="text-xs">Remarks</Label>
-            <Input value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Optional" />
-          </div>
-        </div>
-        <Button loading={mark.isPending}
-          size="sm"
-          variant="brand"
-          disabled={mark.isPending || !date || course == null}
-          onClick={() =>
-            course != null &&
-            mark.mutate(
-              { date, status, course, remarks: remarks || null },
-              { onSuccess: () => setRemarks("") },
-            )
-          }
-        >
-          <CalendarCheck /> Mark
-        </Button>
-        {course == null && <p className="text-muted-foreground text-xs">Pick a course.</p>}
-      </div>
-
-      <div>
-        <p className="mb-1 text-sm font-semibold">Recent records</p>
-        {recordsQ.isLoading ? (
-          <Skeleton className="h-16 w-full rounded-xl" />
-        ) : records.length === 0 ? (
-          <p className="text-muted-foreground py-6 text-center text-sm">No attendance recorded.</p>
-        ) : (
-          <ul className="divide-border divide-y">
-            {records.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 py-2">
-                <div className="min-w-0">
-                  <p className="text-sm">{formatDate(r.date)}</p>
-                  <p className="text-muted-foreground truncate text-xs">
-                    {r.course_name || "No course"}
-                    {r.remarks ? ` · ${r.remarks}` : ""}
-                    {r.marked_by_name ? ` · by ${r.marked_by_name}` : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-xs font-medium capitalize",
-                      r.status === "present"
-                        ? "bg-emerald-500/15 text-emerald-700"
-                        : "bg-destructive/10 text-destructive",
-                    )}
-                  >
-                    {r.status}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground hover:text-destructive size-8"
-                    title="Delete record"
-                    onClick={() => removeRecord.mutate(r.id)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function DocumentsTab({ studentId }: { studentId: number }) {
   const { data, isLoading } = useStudentDocuments(studentId);
   const docs = data?.results ?? [];
@@ -533,7 +359,7 @@ function EmailInvoiceButton({ studentId, onOpen }: { studentId: number; onOpen: 
 
 /* ------------------------------------------------------------------ sheet */
 
-/** Student detail — profile, payment summary, invoices, attendance, documents. */
+/** Student detail — profile, payment summary, invoices, documents. */
 export function StudentDetailSheet({
   studentId,
   onClose,
@@ -555,7 +381,6 @@ export function StudentDetailSheet({
   const openTab = (next: string) => setPicked({ id: studentId, tab: next });
   const sees = {
     invoices: hasPerm("invoices.view_invoice"),
-    attendance: hasPerm("student.view_attendance"),
     documents: hasPerm("student.view_studentdocument"),
     teams: hasPerm("lead.view_teamslicence"),
     payments: hasPerm("lead.view_payment"),
@@ -652,7 +477,6 @@ export function StudentDetailSheet({
               <TabsList className="w-full">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 {sees.invoices && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
-                {sees.attendance && <TabsTrigger value="attendance">Attendance</TabsTrigger>}
                 {sees.documents && <TabsTrigger value="documents">Documents</TabsTrigger>}
               </TabsList>
 
@@ -738,12 +562,6 @@ export function StudentDetailSheet({
               {sees.invoices && (
                 <TabsContent value="invoices">
                   <InvoicesTab studentId={student.id} email={student.email} />
-                </TabsContent>
-              )}
-
-              {sees.attendance && (
-                <TabsContent value="attendance">
-                  <AttendanceTab studentId={student.id} />
                 </TabsContent>
               )}
 

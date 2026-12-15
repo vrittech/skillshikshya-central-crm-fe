@@ -14,10 +14,10 @@ import { useShiftCompletion } from "@/hooks/use-certificates";
 import { formatDate } from "@/lib/leads-format";
 import { batchShift, shiftLabel } from "@/lib/time-slots";
 import type { CourseBatch, CourseBatchShift } from "@/types";
-import { BatchAttendancePanel } from "./batch-attendance-panel";
 import { BatchCertificatesPanel } from "./batch-certificates-panel";
 import { BatchCloseDialog } from "./batch-close-dialog";
 import { BatchMoneyPanel } from "./batch-money-panel";
+import { BatchSheet } from "./batch-sheet";
 import { BatchStudentsPanel } from "./batch-students-panel";
 import { CourseBatchDialog } from "./course-batch-dialog";
 import { AddStudentToBatchDialog } from "../students/student-courses";
@@ -146,7 +146,6 @@ export default function BatchDetailPage() {
   } = useCourseBatch(id ? Number(id) : null);
   const [editing, setEditing] = useState(false);
   const canChange = hasPerm("course.change_coursebatch");
-  const seesAttendance = hasPerm("student.view_attendance");
   const seesMoney = hasPerm("course.view_batchcost");
   const seesCertificates = hasPerm("lead.view_enrollment");
   const [completing, setCompleting] = useState(false);
@@ -155,10 +154,10 @@ export default function BatchDetailPage() {
   const canAdd = can("enrollment.create") && hasPerm("student.view_student");
   const back = (
     <Link
-      to="/batches"
+      to={batch ? `/batches/course/${batch.course}` : "/batches"}
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
     >
-      <ArrowLeft className="size-4" /> Back to batches
+      <ArrowLeft className="size-4" /> {batch?.course_name ?? "Batches"}
     </Link>
   );
 
@@ -191,10 +190,12 @@ export default function BatchDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="font-general-sans text-sm text-neutral-500">
-              {batch.code ?? batch.coursebatch_id}
+              {batch.course_name}
+              {batch.batch_number ? ` · ${batch.coursebatch_id}` : ""}
             </p>
             <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">
-              {batch.name}
+              {batch.batch_number ? `Batch ${batch.batch_number}` : batch.coursebatch_id}
+              <span className="text-muted-foreground font-normal"> · {batch.name}</span>
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Badge variant={STATUS_BADGE[batch.status] ?? "outline"}>
@@ -253,30 +254,16 @@ export default function BatchDetailPage() {
         <Tabs defaultValue="students">
           <TabsList className="h-auto w-full justify-start gap-1 rounded-none border-b bg-transparent p-2">
             <TabsTrigger value="students">Students</TabsTrigger>
-            {seesAttendance && (
-              <TabsTrigger value="attendance">Attendance</TabsTrigger>
-            )}
             {seesMoney && <TabsTrigger value="money">Money</TabsTrigger>}
             {seesCertificates && (
               <TabsTrigger value="certificates">Certificates</TabsTrigger>
             )}
           </TabsList>
           <div className="p-5">
-            <TabsContent value="students">
-              <BatchStudentsPanel
-                batchId={batch.id}
-                shifts={batch.shifts ?? []}
-              />
+            <TabsContent value="students" className="space-y-6">
+              <BatchSheet batch={batch} />
+              <BatchStudentsPanel batchId={batch.id} shifts={batch.shifts ?? []} extrasOnly />
             </TabsContent>
-            {seesAttendance && (
-              <TabsContent value="attendance">
-                <BatchAttendancePanel
-                  batch={batch}
-                  canMark={hasPerm("student.add_attendance")}
-                  canChange={hasPerm("student.change_attendance")}
-                />
-              </TabsContent>
-            )}
             {seesCertificates && (
               <TabsContent value="certificates">
                 <BatchCertificatesPanel

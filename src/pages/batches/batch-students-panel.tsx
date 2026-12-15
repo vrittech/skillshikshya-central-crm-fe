@@ -110,7 +110,16 @@ function Section({ title, count, children }: { title: string; count: number; chi
  * The students in a batch, pending enrollments waiting for a seat, the ones
  * paused from it, and the ones who moved out (their fees stay on this batch).
  */
-export function BatchStudentsPanel({ batchId, shifts = [] }: { batchId: number; shifts?: CourseBatchShift[] }) {
+export function BatchStudentsPanel({
+  batchId,
+  shifts = [],
+  extrasOnly = false,
+}: {
+  batchId: number;
+  shifts?: CourseBatchShift[];
+  /** Only Pending and Moved out (the batch sheet shows who sits in it and who is paused). */
+  extrasOnly?: boolean;
+}) {
   const { data, isLoading } = useBatchStudents(batchId);
   const [shift, setShift] = useState<number | "all">("all");
   const manyShifts = shifts.length > 1;
@@ -133,7 +142,7 @@ export function BatchStudentsPanel({ batchId, shifts = [] }: { batchId: number; 
 
   return (
     <div className="space-y-6">
-      {manyShifts && (
+      {manyShifts && !extrasOnly && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shift">
           <Chip active={shift === "all"} onClick={() => setShift("all")}>
             All <span className="tabular-nums">{allSeated.length}</span>
@@ -145,17 +154,19 @@ export function BatchStudentsPanel({ batchId, shifts = [] }: { batchId: number; 
           ))}
         </div>
       )}
-      <Section title="Students" count={seated.length}>
-        {seated.length ? (
-          <ul className="divide-border divide-y">
-            {seated.map((r) => (
-              <StudentRow key={r.enrollment} row={r} showShift={manyShifts} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground py-3 text-sm">No students.</p>
-        )}
-      </Section>
+      {!extrasOnly && (
+        <Section title="Students" count={seated.length}>
+          {seated.length ? (
+            <ul className="divide-border divide-y">
+              {seated.map((r) => (
+                <StudentRow key={r.enrollment} row={r} showShift={manyShifts} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground py-3 text-sm">No students.</p>
+          )}
+        </Section>
+      )}
       {pending.length > 0 && (
         <Section title="Pending" count={pending.length}>
           <ul className="divide-border divide-y">
@@ -165,7 +176,7 @@ export function BatchStudentsPanel({ batchId, shifts = [] }: { batchId: number; 
           </ul>
         </Section>
       )}
-      {paused.length > 0 && (
+      {paused.length > 0 && !extrasOnly && (
         <Section title="Paused" count={paused.length}>
           <ul className="divide-border divide-y">
             {paused.map((r) => (

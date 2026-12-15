@@ -1,32 +1,11 @@
-import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, Search } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Chip } from "@/components/chips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -38,22 +17,16 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/auth";
-import {
-  useBatches,
-  useCourseBatches,
-  useDeleteBatch,
-  useDeleteCourseBatch,
-} from "@/hooks/use-batches";
-import { formatDate } from "@/lib/leads-format";
-import type { Batch, CourseBatch, CourseBatchStatus } from "@/types";
-import { durationText, slotTimes, timeLabel } from "@/lib/time-slots";
+import { useBatches, useCourseBatchSummary, useDeleteBatch } from "@/hooks/use-batches";
+import { formatDate, formatNPR } from "@/lib/leads-format";
+import { cn } from "@/lib/utils";
+import type { Batch, CourseBatchSummary } from "@/types";
+import { durationText, slotTimes } from "@/lib/time-slots";
 import { BatchDialog } from "./batch-dialog";
+import { ConfirmDelete, RowMenu } from "./batch-bits";
 import { CourseBatchDialog } from "./course-batch-dialog";
-import { STATUS_BADGE, STATUS_LABEL } from "./status";
 
 const PAGE_SIZE = 20;
-const ALL_SLOTS = "all";
-const ALL_STATUSES = "all";
 
 export default function BatchesPage({ defaultTab = "course-batches" }: { defaultTab?: "course-batches" | "slots" }) {
   const { hasPerm } = useAuth();
@@ -68,16 +41,12 @@ export default function BatchesPage({ defaultTab = "course-batches" }: { default
       <PageHeading />
       <Tabs value={tab} onValueChange={(v) => setTab(v as "course-batches" | "slots")}>
         <TabsList>
-          {seesBatches && <TabsTrigger value="course-batches">Batches</TabsTrigger>}
+          {seesBatches && <TabsTrigger value="course-batches">Courses</TabsTrigger>}
           <TabsTrigger value="slots">Shifts</TabsTrigger>
         </TabsList>
         {seesBatches && (
           <TabsContent value="course-batches" className="mt-6">
-            <CourseBatchesTab
-              canAdd={hasPerm("course.add_coursebatch")}
-              canChange={hasPerm("course.change_coursebatch")}
-              canDelete={hasPerm("course.delete_coursebatch")}
-            />
+            <CoursesTab canAdd={hasPerm("course.add_coursebatch")} />
           </TabsContent>
         )}
         <TabsContent value="slots" className="mt-6">
@@ -100,7 +69,7 @@ function PageHeading() {
   );
 }
 
-/* ------------------------------------------------------------------- course batches */
+/* ------------------------------------------------------------------- courses */
 
 interface TabPerms {
   canAdd: boolean;
@@ -108,220 +77,127 @@ interface TabPerms {
   canDelete: boolean;
 }
 
-function CourseBatchesTab({ canAdd, canChange, canDelete }: TabPerms) {
-  const navigate = useNavigate();
-  const [page, setPage] = useState(1);
+const COURSE_TYPE: Record<string, string> = {
+  course: "Course",
+  master_class: "Master class",
+  job_ready_program: "Job ready program",
+};
+
+/** Every course as a card with its batches counted; a card opens the course's batches. */
+function CoursesTab({ canAdd }: { canAdd: boolean }) {
   const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [slot, setSlot] = useState(ALL_SLOTS);
-  const [batchStatus, setBatchStatus] = useState<CourseBatchStatus | typeof ALL_STATUSES>(
-    ALL_STATUSES,
-  );
+  const [show, setShow] = useState<"with" | "all" | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<CourseBatch | null>(null);
-  const [deleting, setDeleting] = useState<CourseBatch | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setDebounced(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const slotsQ = useBatches({ page_size: 100 });
-  const { data, isLoading } = useCourseBatches({
-    page,
-    page_size: PAGE_SIZE,
-    search: debounced || undefined,
-    batch: slot === ALL_SLOTS ? undefined : Number(slot),
-    status: batchStatus === ALL_STATUSES ? undefined : batchStatus,
-    ordering: "-start_date",
-  });
-  const del = useDeleteCourseBatch();
-
-  const rows = data?.results ?? [];
+  const summaryQ = useCourseBatchSummary();
+  const all = summaryQ.data ?? [];
+  const withBatches = all.filter((c) => c.batches > 0);
+  // Opens on courses that have batches; on every course when none has one yet.
+  const view = show ?? (withBatches.length ? "with" : "all");
+  const wanted = search.trim().toLowerCase();
+  const list = (view === "with" ? withBatches : all).filter(
+    (c) => !wanted || c.name.toLowerCase().includes(wanted),
+  );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative max-w-sm min-w-[16rem]">
+          <div className="relative w-72">
             <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
             <Input
-              placeholder="Search name or batch number…"
+              placeholder="Search courses…"
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Select
-            value={slot}
-            onValueChange={(v) => {
-              setSlot(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="w-[11rem]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_SLOTS}>All shifts</SelectItem>
-              {(slotsQ.data?.results ?? []).map((b) => (
-                <SelectItem key={b.id} value={String(b.id)}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={batchStatus}
-            onValueChange={(v) => {
-              setBatchStatus(v as CourseBatchStatus | typeof ALL_STATUSES);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="w-[10rem]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_STATUSES}>All statuses</SelectItem>
-              <SelectItem value="upcoming">Upcoming</SelectItem>
-              <SelectItem value="running">Running</SelectItem>
-              <SelectItem value="closed">Closed</SelectItem>
-            </SelectContent>
-          </Select>
+          <Chip active={view === "with"} onClick={() => setShow("with")}>
+            With batches <span className="tabular-nums">{withBatches.length}</span>
+          </Chip>
+          <Chip active={view === "all"} onClick={() => setShow("all")}>
+            All courses <span className="tabular-nums">{all.length}</span>
+          </Chip>
         </div>
         {canAdd && (
-          <Button aria-keyshortcuts="N"
-            variant="brand"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
+          <Button aria-keyshortcuts="N" variant="brand" onClick={() => setFormOpen(true)}>
             <Plus /> New batch
           </Button>
         )}
       </div>
 
-      <div className="bg-card overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Batch</TableHead>
-              <TableHead>Batch number</TableHead>
-              <TableHead>Course</TableHead>
-              <TableHead>Shift</TableHead>
-              <TableHead>Runs</TableHead>
-              <TableHead>Seats</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading &&
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell colSpan={8}>
-                    <Skeleton className="h-6 w-full" />
-                  </TableCell>
-                </TableRow>
-              ))}
-            {!isLoading && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={8} className="text-muted-foreground py-10 text-center">
-                  No batches found.
-                </TableCell>
-              </TableRow>
-            )}
-            {rows.map((cb) => (
-              <TableRow
-                key={cb.id}
-                className="cursor-pointer"
-                onClick={(e) => {
-                  // The name link opens it on its own.
-                  if ((e.target as HTMLElement).closest("a")) return;
-                  navigate(`/batches/${cb.id}`);
-                }}
-              >
-                <TableCell>
-                  <Link to={`/batches/${cb.id}`} className="font-semibold hover:underline">
-                    {cb.name}
-                  </Link>
-                  <div className="text-muted-foreground text-xs">
-                    {cb.mode_display ?? "—"}
-                    {cb.trainer ? ` · ${cb.trainer}` : ""}
-                  </div>
-                </TableCell>
-                <TableCell className="font-mono text-sm">{cb.code ?? cb.coursebatch_id}</TableCell>
-                <TableCell>{cb.course_name ?? "—"}</TableCell>
-                <TableCell className="text-sm">
-                  {cb.batch_name || "—"}
-                  {cb.batch_start_time && cb.batch_end_time && (
-                    <div className="text-muted-foreground text-xs">
-                      {timeLabel(cb.batch_start_time)} – {timeLabel(cb.batch_end_time)}
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
-                  {cb.start_date ? formatDate(cb.start_date) : "—"}
-                  {cb.end_date ? ` → ${formatDate(cb.end_date)}` : ""}
-                </TableCell>
-                <TableCell>
-                  <SeatsCell batch={cb} />
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    <Badge variant={STATUS_BADGE[cb.status] ?? "outline"}>
-                      {STATUS_LABEL[cb.status] ?? cb.status}
-                    </Badge>
-                    {!cb.is_active && <Badge variant="secondary">Inactive</Badge>}
-                  </div>
-                </TableCell>
-                {/* Menu clicks stay in the menu (they reach the row through the portal otherwise). */}
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <RowMenu
-                    onEdit={
-                      canChange
-                        ? () => {
-                            setEditing(cb);
-                            setFormOpen(true);
-                          }
-                        : undefined
-                    }
-                    onDelete={canDelete ? () => setDeleting(cb) : undefined}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      {summaryQ.isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-52 rounded-xl" />
+          ))}
+        </div>
+      ) : list.length === 0 ? (
+        <div className="text-muted-foreground rounded-xl border border-dashed py-16 text-center text-sm">
+          No courses found.
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {list.map((c) => (
+            <CourseCard key={c.id} course={c} />
+          ))}
+        </div>
+      )}
 
-        <Pager
-          page={page}
-          count={data?.count ?? 0}
-          shown={rows.length}
-          noun="batches"
-          onPage={setPage}
-        />
-      </div>
+      <CourseBatchDialog open={formOpen} onClose={() => setFormOpen(false)} courseBatch={null} />
+    </div>
+  );
+}
 
-      <CourseBatchDialog
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        courseBatch={editing}
-      />
+function CourseCard({ course: c }: { course: CourseBatchSummary }) {
+  const kind = c.category_names.length ? c.category_names.join(" · ") : COURSE_TYPE[c.course_type] ?? "";
+  return (
+    <Link
+      to={`/batches/course/${c.id}`}
+      className="group focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-2"
+    >
+      <Card
+        className={cn(
+          "h-full gap-4 p-5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-md",
+          c.batches === 0 && "bg-muted/30",
+        )}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <span className="bg-brand-fixed-dim/40 text-on-brand-fixed flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <BookOpen className="size-5" />
+          </span>
+          {c.running > 0 ? (
+            <Badge variant="brand">{c.running} running</Badge>
+          ) : c.upcoming > 0 ? (
+            <Badge variant="outline">{c.upcoming} upcoming</Badge>
+          ) : null}
+        </div>
+        <div className="min-w-0">
+          <h3 className="line-clamp-2 text-base leading-6 font-semibold">{c.name}</h3>
+          <p className="text-muted-foreground mt-0.5 truncate text-sm">
+            {[kind, formatNPR(Number(c.full_amount))].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="bg-muted/60 mt-auto grid grid-cols-3 divide-x rounded-lg py-2.5 text-center">
+          <CardStat label="Batches" value={c.batches} />
+          <CardStat label="Students" value={c.students} />
+          <CardStat label="Closed" value={c.closed} />
+        </div>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground truncate">
+            {c.next_start ? `Next starts ${formatDate(c.next_start)}` : c.batches ? "No upcoming batch" : "No batches yet"}
+          </span>
+          <ArrowRight className="text-muted-foreground group-hover:text-brand size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+        </div>
+      </Card>
+    </Link>
+  );
+}
 
-      <ConfirmDelete
-        name={deleting?.name}
-        description="This cannot be undone."
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) del.mutate(deleting.id);
-          setDeleting(null);
-        }}
-      />
+function CardStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-lg leading-6 font-semibold tabular-nums">{value}</p>
+      <p className="text-muted-foreground text-xs">{label}</p>
     </div>
   );
 }
@@ -459,54 +335,7 @@ function SlotsTab({ canAdd, canChange, canDelete }: TabPerms) {
   );
 }
 
-/** "12 / 30" with a Full badge, or "No seats set" on an older batch, and the pending count. */
-function SeatsCell({ batch }: { batch: CourseBatch }) {
-  const taken = batch.seats_taken ?? 0;
-  const full = batch.capacity != null && batch.seats_left === 0;
-  return (
-    <div className="text-sm">
-      <div className="flex items-center gap-1.5">
-        <span className="font-medium tabular-nums">
-          {batch.capacity == null ? taken : `${taken} / ${batch.capacity}`}
-        </span>
-        {batch.capacity == null && <Badge variant="warning">No seats set</Badge>}
-        {full && <Badge variant="warning">Full</Badge>}
-      </div>
-      {!!batch.waiting_count && (
-        <div className="text-muted-foreground text-xs">{batch.waiting_count} pending</div>
-      )}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------- shared */
-
-function RowMenu({
-  onEdit,
-  onDelete,
-}: {
-  onEdit?: () => void;
-  onDelete?: () => void;
-}) {
-  if (!onEdit && !onDelete) return null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full">
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {onEdit && <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>}
-        {onDelete && (
-          <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-            Delete
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function Pager({
   page,
@@ -545,32 +374,5 @@ function Pager({
         </Button>
       </div>
     </div>
-  );
-}
-
-function ConfirmDelete({
-  name,
-  description,
-  onCancel,
-  onConfirm,
-}: {
-  name?: string;
-  description: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog open={name != null} onOpenChange={(o) => !o && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete "{name}"?</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

@@ -72,10 +72,13 @@ export function CourseBatchDialog({
   open,
   onClose,
   courseBatch,
+  course,
 }: {
   open: boolean;
   onClose: () => void;
   courseBatch: CourseBatch | null; // null = create
+  /** A new batch starts on this course (from its course page). */
+  course?: { id: number; name: string } | null;
 }) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [courseSearch, setCourseSearch] = useState("");
@@ -128,9 +131,9 @@ export function CourseBatchDialog({
             trainer: courseBatch.trainer ?? "",
             is_active: courseBatch.is_active,
           }
-        : EMPTY,
+        : { ...EMPTY, course: course ? String(course.id) : "" },
     );
-  }, [open, courseBatch]);
+  }, [open, courseBatch, course]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -237,7 +240,7 @@ export function CourseBatchDialog({
                 }))}
                 onSearchChange={setCourseSearch}
                 loading={coursesQ.isFetching}
-                selectedLabel={courseBatch?.course_name ?? undefined}
+                selectedLabel={courseBatch?.course_name ?? course?.name ?? undefined}
                 placeholder="Select course"
                 searchPlaceholder="Search courses…"
                 emptyText="No courses found."

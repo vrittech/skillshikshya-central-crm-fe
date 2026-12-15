@@ -10,6 +10,7 @@ import OnlineCounselingPage from "@/pages/online-counseling";
 import EnquiriesReportPage from "@/pages/enquiries";
 import BatchesPage from "@/pages/batches";
 import BatchDetailPage from "@/pages/batches/batch-detail";
+import CourseBatchesPage from "@/pages/batches/course-batches";
 import CertificatesPage from "@/pages/certificates";
 import CallMinutesPage from "@/pages/call-minutes";
 import NotFoundPage from "@/pages/not-found";
@@ -98,6 +99,7 @@ export default function App() {
           <Route path="/batches" element={<BatchesPage defaultTab="course-batches" />} />
           <Route path="/batches/shifts" element={<BatchesPage defaultTab="slots" />} />
           <Route path="/batches/slots" element={<Navigate to="/batches/shifts" replace />} />
+          <Route path="/batches/course/:courseId" element={<RequireCaps caps="batches.view"><CourseBatchesPage /></RequireCaps>} />
           <Route path="/batches/:id" element={<RequireCaps caps="batches.view"><BatchDetailPage /></RequireCaps>} />
           <Route path="/certificates" element={<RequireCaps caps="enrollment.view"><CertificatesPage /></RequireCaps>} />
           <Route path="/courses/batches" element={<Navigate to="/batches/shifts" replace />} />

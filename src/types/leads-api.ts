@@ -964,59 +964,6 @@ export interface ApiStudentDocument {
   created_at?: string;
 }
 
-/* -------------------------------------------------------------- attendance */
-
-export type ApiAttendanceStatus = "present" | "absent";
-
-export interface ApiAttendance {
-  id: number;
-  student: number;
-  student_name?: string;
-  course: number | null;
-  course_name?: string | null;
-  date: string;
-  status: ApiAttendanceStatus;
-  remarks: string | null;
-  marked_by_name?: string;
-}
-
-export interface ApiAttendancePayload {
-  date?: string;
-  status?: ApiAttendanceStatus;
-  course?: number | null;
-  remarks?: string | null;
-}
-
-export interface AttendanceListParams {
-  status?: ApiAttendanceStatus;
-  course?: number;
-  date__gte?: string;
-  date__lte?: string;
-  page?: number;
-  page_size?: number;
-}
-
-export interface ApiAttendanceMonth {
-  /** `YYYY-MM`. */
-  month: string;
-  present: number;
-  absent: number;
-  total: number;
-  percentage: number;
-}
-
-/** GET /api/students/{id}/attendance_profile/ — stats + streaks. */
-export interface ApiAttendanceProfile {
-  current_streak: number;
-  longest_streak: number;
-  attendance_percentage: number;
-  total_classes: number;
-  present_count: number;
-  absent_count: number;
-  monthly_breakdown: ApiAttendanceMonth[];
-  recent_records: ApiAttendance[];
-}
-
 /* ------------------------------------------------------------------ upload */
 
 export interface ApiUpload {
