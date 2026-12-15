@@ -74,10 +74,10 @@ export default function MoneyPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="font-headline text-sm font-semibold">Still owed</h2>
+        <h2 className="font-headline text-sm font-semibold">Still due</h2>
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Card
-            label="Owed to us"
+            label="Due to us"
             value={s?.owed_to_us}
             to={can("trainings.view") ? "/trainings" : undefined}
             tone={Number(s?.owed_to_us) > 0 ? "text-amber-700" : undefined}

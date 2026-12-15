@@ -188,7 +188,7 @@ function OwedGroups({
         <TableRow>
           <TableHead className="pl-6">{view === "counselor" ? "Counselor" : "Batch"}</TableHead>
           <TableHead className="text-right">Students</TableHead>
-          <TableHead className="text-right">Owed</TableHead>
+          <TableHead className="text-right">Due</TableHead>
           <TableHead className="text-right">Late</TableHead>
           <TableHead className="pr-6">Longest late</TableHead>
         </TableRow>
@@ -256,7 +256,7 @@ function WhoOwes() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Total owed" value={s && money(s.total_owed)} loading={isLoading} />
+        <Kpi label="Total due" value={s && money(s.total_owed)} loading={isLoading} />
         <Kpi label="Late" value={s && money(s.total_late)} loading={isLoading} tone="late" />
         <Kpi label="Not late" value={s && money(s.not_late)} loading={isLoading} />
         <Kpi label="Students" value={s?.students} loading={isLoading} />
@@ -310,7 +310,7 @@ function WhoOwes() {
                 <TableHead className="pl-6">Student</TableHead>
                 <TableHead>Course</TableHead>
                 <TableHead>Counselor</TableHead>
-                <TableHead className="text-right">Owed</TableHead>
+                <TableHead className="text-right">Due</TableHead>
                 <TableHead className="text-right">Late</TableHead>
                 <TableHead>Days late</TableHead>
                 <TableHead className="pr-6">Next due</TableHead>
@@ -458,7 +458,7 @@ export default function DuesPage() {
 
       <Tabs defaultValue="who-owes">
         <TabsList>
-          <TabsTrigger value="who-owes">Who owes</TabsTrigger>
+          <TabsTrigger value="who-owes">All dues</TabsTrigger>
           <TabsTrigger value="due-in-month">Due by month</TabsTrigger>
         </TabsList>
         <TabsContent value="who-owes" className="mt-4">
