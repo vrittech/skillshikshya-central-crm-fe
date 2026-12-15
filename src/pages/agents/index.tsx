@@ -265,7 +265,7 @@ function AgentsTable({
           )}
           <SortHead label="Refunds" k="refunds" sort={sort} onSort={onSort} className="text-right" />
           <SortHead label="Lost" k="lost" sort={sort} onSort={onSort} className="text-right" />
-          {showMoney && <SortHead label="Owed" k="owed" sort={sort} onSort={onSort} className="text-right" />}
+          {showMoney && <SortHead label="Due" k="owed" sort={sort} onSort={onSort} className="text-right" />}
           {showTarget && (
             <SortHead label="Target" k="target_progress" sort={sort} onSort={onSort} className="text-right" />
           )}
@@ -403,7 +403,7 @@ function SalesList({ rows, showMoney, pending }: { rows: AgentSale[]; showMoney:
           <TableHead>Status</TableHead>
           {showMoney && <TableHead className="text-right">Total</TableHead>}
           {showMoney && !pending && <TableHead className="text-right">Paid</TableHead>}
-          {showMoney && !pending && <TableHead className="text-right">Owed</TableHead>}
+          {showMoney && !pending && <TableHead className="text-right">Due</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -475,7 +475,7 @@ function AgentBody({ data, showMoney }: { data: AgentDetailReport; showMoney: bo
               loading={false} compact
               tone={f.refunds > 0 ? "bad" : undefined}
             />
-            <Kpi label="Owed" value={money(f.owed)} sub={count(f.owing_students, "student")} loading={false} compact />
+            <Kpi label="Due" value={money(f.owed)} sub={count(f.owing_students, "student")} loading={false} compact />
           </>
         ) : (
           <>
@@ -764,7 +764,7 @@ export default function AgentsPage() {
         />
         {showMoney ? (
           <Kpi
-            label="Owed"
+            label="Due"
             value={t && money(t.owed)}
             sub={t && count(t.owing_students, "student")}
             loading={isLoading}

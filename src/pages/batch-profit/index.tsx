@@ -155,7 +155,7 @@ export default function BatchProfitPage() {
           loading={isLoading}
           loss={!!s && Number(s.profit) < 0}
         />
-        <Kpi label="Owed" value={s && money(s.owed)} loading={isLoading} />
+        <Kpi label="Due" value={s && money(s.owed)} loading={isLoading} />
       </div>
 
       <div className="bg-card overflow-hidden rounded-lg border">
@@ -167,7 +167,7 @@ export default function BatchProfitPage() {
               <TableHead className="text-right">Students</TableHead>
               <TableHead className="text-right">Fees</TableHead>
               <TableHead className="text-right">Collected</TableHead>
-              <TableHead className="text-right">Owed</TableHead>
+              <TableHead className="text-right">Due</TableHead>
               <TableHead className="text-right">Costs</TableHead>
               <TableHead className="pr-6 text-right">Profit</TableHead>
             </TableRow>

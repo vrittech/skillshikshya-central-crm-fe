@@ -113,13 +113,13 @@ function Checklist({ check }: { check: BatchCloseCheck }) {
 
       {owing && (
       <Section
-        title="Who owes"
+        title="Dues"
         done={!owing.count}
         info
         state={
           owing.count
             ? `${formatNPR(Number(owing.total))} · ${owing.count} ${owing.count === 1 ? "student" : "students"}`
-            : "Nothing owed"
+            : "Nothing due"
         }
       >
         <People

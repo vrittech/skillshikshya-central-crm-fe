@@ -5,7 +5,7 @@ export const FIGURE_ROWS: { key: keyof BatchFigures; label: string }[] = [
   { key: "students", label: "Students" },
   { key: "fees", label: "Fees" },
   { key: "collected", label: "Collected" },
-  { key: "owed", label: "Owed" },
+  { key: "owed", label: "Due" },
   { key: "costs", label: "Costs" },
   { key: "profit", label: "Profit" },
 ];
