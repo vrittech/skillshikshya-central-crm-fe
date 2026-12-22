@@ -92,6 +92,24 @@ export interface RegisterPayload {
   is_admin?: boolean;
 }
 
+/** A change to a user's sign-in email, approved by an administrator. */
+export interface EmailChange {
+  id: number;
+  user: number;
+  user_name: string;
+  old_email: string;
+  new_email: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  requested_by: number | null;
+  requested_by_name: string | null;
+  decided_by: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  reject_reason: string;
+  created_at: string;
+}
+
 export type UpdateUserPayload = Partial<
   Omit<User, "id" | "is_staff" | "is_superuser" | "last_login">
 > & { is_admin?: boolean };

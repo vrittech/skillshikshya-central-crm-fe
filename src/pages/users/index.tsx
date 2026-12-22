@@ -39,13 +39,18 @@ import { formatPhone } from "@/lib/leads-format";
 import { usersService } from "@/services/users.service";
 import type { User } from "@/types";
 import { AddMinutesDialog } from "./call-minutes-dialog";
+import { ChangeEmailDialog, PendingEmailChanges } from "./email-change";
 import { UserFormDialog } from "./user-form-dialog";
 
 const PAGE_SIZE = 20;
 
 export default function UsersPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, hasPerm } = useAuth();
   const isStaff = !!currentUser?.is_staff;
+  const isAdmin = isStaff || !!currentUser?.is_superuser;
+  // Changing a sign-in email: administrators do it, others with user rights ask for it.
+  const canChangeUsers = isAdmin || hasPerm("account.change_user");
+  const [changingEmail, setChangingEmail] = useState<User | null>(null);
 
   async function resendInvite(u: User) {
     try {
@@ -127,6 +132,8 @@ export default function UsersPage() {
           )}
         </div>
       </div>
+
+      {canChangeUsers && <PendingEmailChanges canDecide={isAdmin} />}
 
       <div className="relative max-w-sm">
         <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -242,7 +249,7 @@ export default function UsersPage() {
                   )}
                 </TableCell>
                 <TableCell>
-                  {(isStaff || currentUser?.id === u.id) && (
+                  {(isStaff || canChangeUsers || currentUser?.id === u.id) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="rounded-full">
@@ -258,6 +265,9 @@ export default function UsersPage() {
                         >
                           Edit
                         </DropdownMenuItem>
+                        {canChangeUsers && (!u.is_superuser || currentUser?.is_superuser) && (
+                          <DropdownMenuItem onSelect={() => setChangingEmail(u)}>Change email</DropdownMenuItem>
+                        )}
                         {u.email_verified === false && (
                           <DropdownMenuItem onSelect={() => void resendInvite(u)}>Resend invite</DropdownMenuItem>
                         )}
@@ -311,6 +321,8 @@ export default function UsersPage() {
       </div>
 
       <UserFormDialog open={formOpen} onOpenChange={setFormOpen} user={editing} />
+
+      <ChangeEmailDialog user={changingEmail} isAdmin={isAdmin} onClose={() => setChangingEmail(null)} />
 
       <AddMinutesDialog
         user={

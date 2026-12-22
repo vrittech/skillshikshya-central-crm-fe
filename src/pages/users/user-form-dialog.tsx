@@ -197,7 +197,6 @@ export function UserFormDialog({
           id: user.id,
           payload: {
             name: form.name,
-            email: form.email,
             ...staffOnly,
             ...buildCommon(),
           },
@@ -242,9 +241,15 @@ export function UserFormDialog({
                 id="uf-email"
                 type="email"
                 required
+                disabled={isEdit}
                 value={form.email}
                 onChange={(e) => set("email", e.target.value)}
               />
+              {isEdit && (
+                <p className="text-muted-foreground text-xs">
+                  To change the sign-in email, use Change email in the user&apos;s menu.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="uf-phone">Phone</Label>
