@@ -17,12 +17,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/auth";
 import {
   useEditLicence,
   useFreeLicence,
   useGiveLicence,
   useSendTeamsDetails,
+  useSendTeamsWelcome,
   useTeamsAccounts,
   useTeamsStudents,
 } from "@/hooks/use-teams";
@@ -54,7 +56,10 @@ export function TeamsStateBadge({
 }) {
   const showReason = reason && state !== "retired";
   return (
-    <Badge variant="outline" className={cn("border-transparent", STATE_STYLE[state])}>
+    <Badge
+      variant="outline"
+      className={cn("border-transparent", STATE_STYLE[state])}
+    >
       {label}
       {showReason ? ` · ${reason}` : ""}
     </Badge>
@@ -106,17 +111,30 @@ export function PasswordInput({
           setShown((v) => !v);
         }}
       >
-        {loading ? <Spinner className="size-4" /> : shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        {loading ? (
+          <Spinner className="size-4" />
+        ) : shown ? (
+          <EyeOff className="size-4" />
+        ) : (
+          <Eye className="size-4" />
+        )}
       </button>
     </div>
   );
 }
 
-type EditableLicence = { id: number; account: string; is_coding?: boolean; has_password?: boolean };
+type EditableLicence = {
+  id: number;
+  account: string;
+  is_coding?: boolean;
+  has_password?: boolean;
+};
 
 /**
  * Add a Teams licence (the sign-in is emailed to the student) or edit one.
  * Pass `enrollment` to add for that student; leave it out to pick a student.
+ * "Teams later" sends only the welcome email, for a student whose Teams access
+ * waits for payment; adding the licence later sends the sign-in as usual.
  */
 export function TeamsLicenceDialog({
   open,
@@ -139,12 +157,18 @@ export function TeamsLicenceDialog({
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
   const [coding, setCoding] = useState(false);
+  const [later, setLater] = useState(false);
+  const [note, setNote] = useState("");
   const give = useGiveLicence();
+  const welcome = useSendTeamsWelcome();
   const edit = useEditLicence();
   const pickStudent = open && !editing && enrollment == null;
   const students = useTeamsStudents(search, pickStudent);
   const ready = useTeamsAccounts({ state: "ready" }, open);
-  const readyAccounts = (ready.data ?? []).map((a) => a.email).filter((e) => e !== account).slice(0, 3);
+  const readyAccounts = (ready.data ?? [])
+    .map((a) => a.email)
+    .filter((e) => e !== account)
+    .slice(0, 3);
 
   useEffect(() => {
     if (!open) return;
@@ -153,6 +177,8 @@ export function TeamsLicenceDialog({
     setAccount(licence?.account ?? "");
     setPassword("");
     setCoding(licence?.is_coding ?? courseIsCoding ?? false);
+    setLater(false);
+    setNote("");
   }, [open, licence, courseIsCoding]);
 
   const options = (students.data ?? []).map((s) => ({
@@ -162,20 +188,38 @@ export function TeamsLicenceDialog({
   const target = enrollment ?? (student ? Number(student) : null);
   const emailOk = EMAIL.test(account.trim());
   const passwordOk = editing ? true : password.trim() !== "";
-  const valid = emailOk && passwordOk && (editing || target != null);
-  const pending = give.isPending || edit.isPending;
+  const valid = later
+    ? target != null
+    : emailOk && passwordOk && (editing || target != null);
+  const pending = give.isPending || edit.isPending || welcome.isPending;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    if (editing) {
+    if (later && target != null) {
+      welcome.mutate(
+        { enrollment: target, note: note.trim() },
+        { onSuccess: onClose },
+      );
+    } else if (editing) {
       edit.mutate(
-        { id: licence.id, account_email: account.trim(), password, is_coding: coding },
+        {
+          id: licence.id,
+          account_email: account.trim(),
+          password,
+          is_coding: coding,
+        },
         { onSuccess: onClose },
       );
     } else if (target != null) {
       give.mutate(
-        { enrollment: target, account_email: account.trim(), password, is_coding: coding, send_details: true },
+        {
+          enrollment: target,
+          account_email: account.trim(),
+          password,
+          is_coding: coding,
+          send_details: true,
+        },
         { onSuccess: onClose },
       );
     }
@@ -185,47 +229,71 @@ export function TeamsLicenceDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit Teams licence" : "Add Teams licence"}</DialogTitle>
+          <DialogTitle>
+            {editing ? "Edit Teams licence" : "Add Teams licence"}
+          </DialogTitle>
           {name && <DialogDescription>{name}</DialogDescription>}
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4 py-2">
-          <div className="grid gap-2">
-            <Label htmlFor="teams-email" required>
-              Teams email
-            </Label>
-            <Input
-              id="teams-email"
-              type="email"
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-              placeholder="student1788@skillshikshya.com"
-              value={account}
-              onChange={(e) => setAccount(e.target.value)}
-              aria-invalid={account !== "" && !emailOk}
-            />
-            {readyAccounts.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {readyAccounts.map((email) => (
-                  <Chip key={email} onClick={() => setAccount(email)}>
-                    <span className="font-mono">{email}</span>
-                  </Chip>
-                ))}
+          {!editing && (
+            <label className="flex items-start justify-between gap-3 text-sm font-medium">
+              <span className="grid gap-0.5">
+                Teams later
+                <span className="text-muted-foreground text-xs font-normal">
+                  Payment pending: send only the welcome email. The sign-in goes
+                  when you add the licence.
+                </span>
+              </span>
+              <Switch checked={later} onCheckedChange={setLater} />
+            </label>
+          )}
+          {!later && (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="teams-email" required>
+                  Teams email
+                </Label>
+                <Input
+                  id="teams-email"
+                  type="email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  placeholder="student1788@skillshikshya.com"
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                  aria-invalid={account !== "" && !emailOk}
+                />
+                {readyAccounts.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {readyAccounts.map((email) => (
+                      <Chip key={email} onClick={() => setAccount(email)}>
+                        <span className="font-mono">{email}</span>
+                      </Chip>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="teams-password" required={!editing}>
-              Teams password
-            </Label>
-            <PasswordInput
-              id="teams-password"
-              value={password}
-              onChange={setPassword}
-              placeholder={editing && licence.has_password ? "Saved" : undefined}
-              onReveal={editing && licence.has_password ? () => teamsService.password(licence.id) : undefined}
-            />
-          </div>
+              <div className="grid gap-2">
+                <Label htmlFor="teams-password" required={!editing}>
+                  Teams password
+                </Label>
+                <PasswordInput
+                  id="teams-password"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder={
+                    editing && licence.has_password ? "Saved" : undefined
+                  }
+                  onReveal={
+                    editing && licence.has_password
+                      ? () => teamsService.password(licence.id)
+                      : undefined
+                  }
+                />
+              </div>
+            </>
+          )}
           {pickStudent && (
             <div className="grid gap-2">
               <Label required>Student</Label>
@@ -233,7 +301,9 @@ export function TeamsLicenceDialog({
                 value={student}
                 onChange={(v) => {
                   setStudent(v);
-                  const picked = students.data?.find((s) => String(s.enrollment) === v);
+                  const picked = students.data?.find(
+                    (s) => String(s.enrollment) === v,
+                  );
                   if (picked) setCoding(picked.is_coding);
                 }}
                 options={options}
@@ -245,16 +315,43 @@ export function TeamsLicenceDialog({
               />
             </div>
           )}
-          <label className="flex items-center justify-between gap-3 text-sm font-medium">
-            Coding course
-            <Switch checked={coding} onCheckedChange={setCoding} />
-          </label>
+          {later ? (
+            <div className="grid gap-2">
+              <Label htmlFor="teams-note">Note to the student</Label>
+              <Textarea
+                id="teams-note"
+                rows={4}
+                maxLength={2000}
+                placeholder="e.g. Your MS Teams access will be shared once the first instalment of NPR 10,000 is paid."
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <p className="text-muted-foreground text-xs">
+                Optional. The email already says Teams access follows once
+                payment is complete, and shows the amount due.
+              </p>
+            </div>
+          ) : (
+            <label className="flex items-center justify-between gap-3 text-sm font-medium">
+              Coding course
+              <Switch checked={coding} onCheckedChange={setCoding} />
+            </label>
+          )}
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" onClick={onClose}>
               Back
             </Button>
-            <Button type="submit" variant="brand" loading={pending} disabled={!valid || pending}>
-              {editing ? "Save" : "Add and send email"}
+            <Button
+              type="submit"
+              variant="brand"
+              loading={pending}
+              disabled={!valid || pending}
+            >
+              {editing
+                ? "Save"
+                : later
+                  ? "Send welcome email"
+                  : "Add and send email"}
             </Button>
           </DialogFooter>
         </form>
@@ -282,13 +379,21 @@ export function SendTeamsDetailsDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Send sign-in email</DialogTitle>
-          {licence && <DialogDescription className="font-mono">{licence.account}</DialogDescription>}
+          {licence && (
+            <DialogDescription className="font-mono">
+              {licence.account}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="grid gap-2 py-2">
           <Label htmlFor="teams-resend-password" required>
             Teams password
           </Label>
-          <PasswordInput id="teams-resend-password" value={password} onChange={setPassword} />
+          <PasswordInput
+            id="teams-resend-password"
+            value={password}
+            onChange={setPassword}
+          />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -298,7 +403,10 @@ export function SendTeamsDetailsDialog({
             loading={send.isPending}
             variant="brand"
             disabled={!password.trim() || send.isPending}
-            onClick={() => licence && send.mutate({ id: licence.id, password }, { onSuccess: onClose })}
+            onClick={() =>
+              licence &&
+              send.mutate({ id: licence.id, password }, { onSuccess: onClose })
+            }
           >
             Send
           </Button>
@@ -326,7 +434,8 @@ export function FreeLicenceDialog({
       destructive
       pending={free.isPending}
       onConfirm={(reason) =>
-        licence && free.mutate({ id: licence.id, reason }, { onSuccess: onClose })
+        licence &&
+        free.mutate({ id: licence.id, reason }, { onSuccess: onClose })
       }
     />
   );
@@ -347,7 +456,9 @@ export function TeamsLicenceLine({
   const { resend, pending, dialog } = useResendTeamsEmail();
   const licence = enrollment.teams_licence ?? null;
   const canGive =
-    canManage && hasPerm("lead.add_teamslicence") && enrollment.seat_state === "seated";
+    canManage &&
+    hasPerm("lead.add_teamslicence") &&
+    enrollment.seat_state === "seated";
   const canSend = canManage && hasPerm("lead.add_teamslicence");
   const canChange = canManage && hasPerm("lead.change_teamslicence");
 
@@ -396,12 +507,20 @@ export function TeamsLicenceLine({
               </Button>
             )}
             {canChange && (
-              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditing(true)}
+              >
                 Edit
               </Button>
             )}
             {canChange && (
-              <Button size="sm" variant="ghost" onClick={() => setFreeing(true)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setFreeing(true)}
+              >
                 Take back
               </Button>
             )}
@@ -426,7 +545,10 @@ export function TeamsLicenceLine({
         }}
       />
       {dialog}
-      <FreeLicenceDialog licence={freeing ? licence : null} onClose={() => setFreeing(false)} />
+      <FreeLicenceDialog
+        licence={freeing ? licence : null}
+        onClose={() => setFreeing(false)}
+      />
     </div>
   );
 }

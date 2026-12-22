@@ -31,12 +31,17 @@ export interface EditLicencePayload {
 /** Microsoft Teams accounts and the licences given to students. */
 export const teamsService = {
   async licences(params: ApiTeamsLicenceParams = {}) {
-    const { data } = await api.get<Paginated<ApiTeamsLicence>>("/teams-licences/", { params });
+    const { data } = await api.get<Paginated<ApiTeamsLicence>>(
+      "/teams-licences/",
+      { params },
+    );
     return data;
   },
 
   async accounts(params: ApiTeamsAccountParams = {}) {
-    const { data } = await api.get<ApiTeamsAccount[]>("/teams-accounts/", { params });
+    const { data } = await api.get<ApiTeamsAccount[]>("/teams-accounts/", {
+      params,
+    });
     return data;
   },
 
@@ -46,55 +51,88 @@ export const teamsService = {
   },
 
   async addAccounts(emails: string[]) {
-    const { data } = await api.post<{ added: string[]; existing: string[] }>("/teams-accounts/", {
-      emails,
-    });
+    const { data } = await api.post<{ added: string[]; existing: string[] }>(
+      "/teams-accounts/",
+      {
+        emails,
+      },
+    );
     return data;
   },
 
   async retire(id: number, reason: string) {
-    const { data } = await api.post<ApiTeamsAccount>(`/teams-accounts/${id}/retire/`, { reason });
+    const { data } = await api.post<ApiTeamsAccount>(
+      `/teams-accounts/${id}/retire/`,
+      { reason },
+    );
     return data;
   },
 
   async restore(id: number) {
-    const { data } = await api.post<ApiTeamsAccount>(`/teams-accounts/${id}/restore/`);
+    const { data } = await api.post<ApiTeamsAccount>(
+      `/teams-accounts/${id}/restore/`,
+    );
     return data;
   },
 
   async give(payload: GiveLicencePayload) {
-    const { data } = await api.post<ApiTeamsLicence>("/teams-licences/", payload);
+    const { data } = await api.post<ApiTeamsLicence>(
+      "/teams-licences/",
+      payload,
+    );
     return data;
   },
 
   /** Blank password: the saved one. */
   async sendDetails(id: number, password = "") {
-    const { data } = await api.post<ApiTeamsLicence>(`/teams-licences/${id}/send-details/`, {
-      password,
-    });
+    const { data } = await api.post<ApiTeamsLicence>(
+      `/teams-licences/${id}/send-details/`,
+      {
+        password,
+      },
+    );
+    return data;
+  },
+
+  /** The welcome email without Teams, for a student whose access waits for payment. No licence is given. */
+  async welcome(enrollment: number, note = "") {
+    const { data } = await api.post<{
+      email: { status: string; to: string; error: string };
+    }>("/teams-licences/welcome/", { enrollment, note });
     return data;
   },
 
   async edit(id: number, payload: EditLicencePayload) {
-    const { data } = await api.post<ApiTeamsLicence>(`/teams-licences/${id}/edit/`, payload);
+    const { data } = await api.post<ApiTeamsLicence>(
+      `/teams-licences/${id}/edit/`,
+      payload,
+    );
     return data;
   },
 
   async password(id: number) {
-    const { data } = await api.get<{ password: string }>(`/teams-licences/${id}/password/`);
+    const { data } = await api.get<{ password: string }>(
+      `/teams-licences/${id}/password/`,
+    );
     return data.password;
   },
 
   /** Students in a batch with no licence. */
   async students(search = "") {
-    const { data } = await api.get<ApiTeamsStudentOption[]>("/teams-licences/students/", {
-      params: search ? { search } : undefined,
-    });
+    const { data } = await api.get<ApiTeamsStudentOption[]>(
+      "/teams-licences/students/",
+      {
+        params: search ? { search } : undefined,
+      },
+    );
     return data;
   },
 
   async free(id: number, reason: string) {
-    const { data } = await api.post<ApiTeamsLicence>(`/teams-licences/${id}/free/`, { reason });
+    const { data } = await api.post<ApiTeamsLicence>(
+      `/teams-licences/${id}/free/`,
+      { reason },
+    );
     return data;
   },
 };

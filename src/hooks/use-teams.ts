@@ -1,14 +1,26 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api";
-import { type EditLicencePayload, type GiveLicencePayload, teamsService } from "@/services/teams.service";
+import {
+  type EditLicencePayload,
+  type GiveLicencePayload,
+  teamsService,
+} from "@/services/teams.service";
 import type {
   ApiTeamsAccountParams,
   ApiTeamsLicence,
   ApiTeamsLicenceParams,
 } from "@/types/leads-api";
 
-export function useTeamsLicences(params: ApiTeamsLicenceParams, enabled = true) {
+export function useTeamsLicences(
+  params: ApiTeamsLicenceParams,
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["teams", "licences", params],
     queryFn: () => teamsService.licences(params),
@@ -17,7 +29,10 @@ export function useTeamsLicences(params: ApiTeamsLicenceParams, enabled = true) 
   });
 }
 
-export function useTeamsAccounts(params: ApiTeamsAccountParams, enabled = true) {
+export function useTeamsAccounts(
+  params: ApiTeamsAccountParams,
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["teams", "accounts", params],
     queryFn: () => teamsService.accounts(params),
@@ -45,9 +60,16 @@ function refresh(qc: ReturnType<typeof useQueryClient>) {
 function emailToast(licence: ApiTeamsLicence) {
   const email = licence.email;
   if (!email) return;
-  if (email.status === "sent") toast.success("Sign-in details sent", { description: email.to });
-  else if (email.status === "skipped") toast.warning("Sign-in details not sent", { description: "No email address." });
-  else toast.error("Sign-in details not sent", { description: email.error || undefined });
+  if (email.status === "sent")
+    toast.success("Sign-in details sent", { description: email.to });
+  else if (email.status === "skipped")
+    toast.warning("Sign-in details not sent", {
+      description: "No email address.",
+    });
+  else
+    toast.error("Sign-in details not sent", {
+      description: email.error || undefined,
+    });
 }
 
 export function useGiveLicence() {
@@ -59,7 +81,32 @@ export function useGiveLicence() {
       emailToast(licence);
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not give the licence")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not give the licence")),
+  });
+}
+
+/** Welcome email now, Teams sign-in later (once the student pays). */
+export function useSendTeamsWelcome() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ enrollment, note }: { enrollment: number; note?: string }) =>
+      teamsService.welcome(enrollment, note),
+    onSuccess: ({ email }) => {
+      if (email.status === "sent")
+        toast.success("Welcome email sent", { description: email.to });
+      else if (email.status === "skipped")
+        toast.warning("Welcome email not sent", {
+          description: "No email address.",
+        });
+      else
+        toast.error("Welcome email not sent", {
+          description: email.error || undefined,
+        });
+      refresh(qc);
+    },
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not send the welcome email")),
   });
 }
 
@@ -72,45 +119,59 @@ export function useSendTeamsDetails() {
       emailToast(licence);
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not send the details")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not send the details")),
   });
 }
 
 export function useFreeLicence() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) => teamsService.free(id, reason),
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      teamsService.free(id, reason),
     onSuccess: (licence) => {
-      toast.success("Teams licence taken back", { description: licence.account });
+      toast.success("Teams licence taken back", {
+        description: licence.account,
+      });
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not take the licence back")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not take the licence back")),
   });
 }
 
 export function useAddTeamsAccounts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ emails }: { emails: string[] }) => teamsService.addAccounts(emails),
+    mutationFn: ({ emails }: { emails: string[] }) =>
+      teamsService.addAccounts(emails),
     onSuccess: ({ added, existing }) => {
-      toast.success(`${added.length} account${added.length === 1 ? "" : "s"} added`, {
-        description: existing.length ? `Already added: ${existing.join(", ")}` : undefined,
-      });
+      toast.success(
+        `${added.length} account${added.length === 1 ? "" : "s"} added`,
+        {
+          description: existing.length
+            ? `Already added: ${existing.join(", ")}`
+            : undefined,
+        },
+      );
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not add the accounts")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not add the accounts")),
   });
 }
 
 export function useRetireTeamsAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) => teamsService.retire(id, reason),
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      teamsService.retire(id, reason),
     onSuccess: (account) => {
       toast.success("Account retired", { description: account.email });
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not retire the account")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not retire the account")),
   });
 }
 
@@ -122,7 +183,8 @@ export function useRestoreTeamsAccount() {
       toast.success("Account restored", { description: account.email });
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not restore the account")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not restore the account")),
   });
 }
 
@@ -139,11 +201,13 @@ export function useTeamsStudents(search: string, enabled = true) {
 export function useEditLicence() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...payload }: EditLicencePayload & { id: number }) => teamsService.edit(id, payload),
+    mutationFn: ({ id, ...payload }: EditLicencePayload & { id: number }) =>
+      teamsService.edit(id, payload),
     onSuccess: (licence) => {
       toast.success("Teams licence saved", { description: licence.account });
       refresh(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not save the licence")),
+    onError: (e) =>
+      toast.error(apiErrorMessage(e, "Could not save the licence")),
   });
 }
