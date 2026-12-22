@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Chip } from "@/components/chips";
+import { EmailPreviewFrame } from "@/components/email/email-preview-frame";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import {
   useGiveLicence,
   useSendTeamsDetails,
   useSendTeamsWelcome,
+  useTeamsWelcomePreview,
   useTeamsAccounts,
   useTeamsStudents,
 } from "@/hooks/use-teams";
@@ -161,6 +163,9 @@ export function TeamsLicenceDialog({
   const [note, setNote] = useState("");
   const give = useGiveLicence();
   const welcome = useSendTeamsWelcome();
+  const preview = useTeamsWelcomePreview();
+  // Teams later: the email is shown first, then sent from the preview.
+  const [previewing, setPreviewing] = useState(false);
   const edit = useEditLicence();
   const pickStudent = open && !editing && enrollment == null;
   const students = useTeamsStudents(search, pickStudent);
@@ -179,6 +184,7 @@ export function TeamsLicenceDialog({
     setCoding(licence?.is_coding ?? courseIsCoding ?? false);
     setLater(false);
     setNote("");
+    setPreviewing(false);
   }, [open, licence, courseIsCoding]);
 
   const options = (students.data ?? []).map((s) => ({
@@ -191,15 +197,15 @@ export function TeamsLicenceDialog({
   const valid = later
     ? target != null
     : emailOk && passwordOk && (editing || target != null);
-  const pending = give.isPending || edit.isPending || welcome.isPending;
+  const pending = give.isPending || edit.isPending || preview.isPending;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
     if (later && target != null) {
-      welcome.mutate(
+      preview.mutate(
         { enrollment: target, note: note.trim() },
-        { onSuccess: onClose },
+        { onSuccess: () => setPreviewing(true) },
       );
     } else if (editing) {
       edit.mutate(
@@ -223,6 +229,60 @@ export function TeamsLicenceDialog({
         { onSuccess: onClose },
       );
     }
+  }
+
+  const shown = previewing ? preview.data : undefined;
+  if (shown && target != null) {
+    return (
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Check the welcome email</DialogTitle>
+            <DialogDescription>
+              Nothing is sent until you press Send.
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">To</dt>
+            <dd className="font-mono">{shown.to || "No email address"}</dd>
+            {shown.cc.length > 0 && (
+              <>
+                <dt className="text-muted-foreground">Cc</dt>
+                <dd className="font-mono">{shown.cc.join(", ")}</dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Subject</dt>
+            <dd className="font-medium">{shown.subject}</dd>
+          </dl>
+          <EmailPreviewFrame
+            html={shown.html}
+            className="h-[60vh] min-h-[320px]"
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPreviewing(false)}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="brand"
+              loading={welcome.isPending}
+              disabled={!shown.to || welcome.isPending}
+              onClick={() =>
+                welcome.mutate(
+                  { enrollment: target, note: note.trim() },
+                  { onSuccess: onClose },
+                )
+              }
+            >
+              Send welcome email
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
   }
 
   return (
@@ -350,7 +410,7 @@ export function TeamsLicenceDialog({
               {editing
                 ? "Save"
                 : later
-                  ? "Send welcome email"
+                  ? "Preview email"
                   : "Add and send email"}
             </Button>
           </DialogFooter>

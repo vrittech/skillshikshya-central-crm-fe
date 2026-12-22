@@ -102,6 +102,17 @@ export const teamsService = {
     return data;
   },
 
+  /** The welcome email as it would go, not sent. */
+  async welcomePreview(enrollment: number, note = "") {
+    const { data } = await api.post<{
+      to: string;
+      cc: string[];
+      subject: string;
+      html: string;
+    }>("/teams-licences/welcome-preview/", { enrollment, note });
+    return data;
+  },
+
   async edit(id: number, payload: EditLicencePayload) {
     const { data } = await api.post<ApiTeamsLicence>(
       `/teams-licences/${id}/edit/`,

@@ -86,6 +86,15 @@ export function useGiveLicence() {
   });
 }
 
+/** The welcome email as it would go, for a look before sending. */
+export function useTeamsWelcomePreview() {
+  return useMutation({
+    mutationFn: ({ enrollment, note }: { enrollment: number; note?: string }) =>
+      teamsService.welcomePreview(enrollment, note),
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not show the email")),
+  });
+}
+
 /** Welcome email now, Teams sign-in later (once the student pays). */
 export function useSendTeamsWelcome() {
   const qc = useQueryClient();
