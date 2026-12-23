@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { leadDisplayName } from "@/data/lead-adapters";
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Minus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DailyBarChart, MeterList, type DailyDatum, type MeterRow } from "@/components/charts";
 import { NewLeadsBanner } from "@/components/new-leads-banner";
 import { OriginBadge } from "@/components/origin-badge";
+import { Segmented } from "@/components/segmented";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRole } from "@/context/role";
@@ -41,19 +42,54 @@ function money(v: string | number | undefined) {
 
 /* ------------------------------------------------------------------ pieces */
 
+const OTJ_KEY = "dashboard.revenue.with-otj";
+
+/** With or Without OTJ on the revenue card, remembered in this browser. */
+function useWithOtj() {
+  const [withOtj, setWithOtj] = useState(() => {
+    try {
+      return localStorage.getItem(OTJ_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  function set(v: boolean) {
+    setWithOtj(v);
+    try {
+      localStorage.setItem(OTJ_KEY, v ? "1" : "0");
+    } catch {
+      // Private mode: keep it for this visit only.
+    }
+  }
+  return [withOtj, set] as const;
+}
+
 function Stat({
   to,
   label,
   loading,
   children,
   foot,
+  corner,
 }: {
   to: string;
   label: string;
   loading: boolean;
   children: React.ReactNode;
   foot?: React.ReactNode;
+  /** A control in the top right, kept outside the link. */
+  corner?: React.ReactNode;
 }) {
+  if (corner) {
+    return (
+      <div className="relative">
+        <Stat to={to} label={label} loading={loading} foot={foot}>
+          {children}
+        </Stat>
+        <div className="absolute top-4 right-4">{corner}</div>
+      </div>
+    );
+  }
   return (
     <Link
       to={to}
@@ -202,6 +238,11 @@ export default function DashboardPage() {
   const conversion = useConversionReport(range, seesReports);
   const sources = useLeadsBySource(range, seesReports);
   const revenue = useRevenueReport(range, seesMoney);
+  const [withOtj, setWithOtj] = useWithOtj();
+  const rs = revenue.data?.summary;
+  // Older servers send no OTJ figures: no toggle then.
+  const hasOtj = rs?.total_collected_with_otj != null;
+  const showOtj = hasOtj && withOtj;
   const counselors = useCounselorPerformance({ ...range, sort_by: "converted" }, seesReports);
 
   const s = summary.data;
@@ -301,10 +342,33 @@ export default function DashboardPage() {
             to="/payments"
             label="Collected this month"
             loading={revenue.isLoading}
+            corner={
+              hasOtj && (
+                <Segmented
+                  label="Revenue"
+                  options={[
+                    { value: "without", label: "Without OTJ", title: "Student payments only" },
+                    { value: "with", label: "With OTJ", title: "Student and partner payments" },
+                  ]}
+                  value={withOtj ? "with" : "without"}
+                  onChange={(v) => setWithOtj(v === "with")}
+                />
+              )
+            }
             foot={
-              Number(revenue.data?.summary.outstanding_to_collect ?? 0) > 0 ? (
+              Number(rs?.outstanding_to_collect ?? 0) + (showOtj ? Number(rs?.otj_outstanding ?? 0) : 0) > 0 ? (
                 <span className="font-medium text-amber-700">
-                  NPR {money(revenue.data?.summary.outstanding_to_collect)} to collect
+                  NPR{" "}
+                  {money(
+                    Number(rs?.outstanding_to_collect ?? 0) + (showOtj ? Number(rs?.otj_outstanding ?? 0) : 0),
+                  )}{" "}
+                  to collect
+                  {showOtj && Number(rs?.otj_collected ?? 0) > 0 && (
+                    <span className="text-muted-foreground font-normal">
+                      {" "}
+                      · NPR {money(rs?.otj_collected)} from partners
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className="text-muted-foreground">Nothing to collect</span>
@@ -312,7 +376,7 @@ export default function DashboardPage() {
             }
           >
             <span className="text-muted-foreground mr-1.5 text-base font-medium">NPR</span>
-            {money(revenue.data?.summary.total_collected)}
+            {money(showOtj ? rs?.total_collected_with_otj : rs?.total_collected)}
           </Stat>
         )}
       </div>

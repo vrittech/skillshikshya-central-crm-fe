@@ -1,7 +1,14 @@
-import { Download, GraduationCap, Pencil, Plus, Search, Wallet } from "lucide-react";
+import { Download, Eye, GraduationCap, MoreHorizontal, Pencil, Plus, Search, Trash2, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -19,8 +26,9 @@ import { useStudents } from "@/hooks/use-students";
 import { apiErrorMessage } from "@/lib/api";
 import { formatDate, formatPhone, initialsOf } from "@/lib/leads-format";
 import { studentsService } from "@/services/students.service";
-import type { ApiStudentStatus } from "@/types/leads-api";
+import type { ApiStudent, ApiStudentStatus } from "@/types/leads-api";
 import { PaymentDialog } from "../leads/components/enrollment-dialogs";
+import { DeleteStudentDialog } from "./delete-student-dialog";
 import { StudentDetailSheet } from "./student-detail-sheet";
 import { EditStudentDialog, StudentFormDialog } from "./student-form-dialog";
 
@@ -45,7 +53,8 @@ export default function StudentsPage() {
   const { hasPerm } = useAuth();
   const canEdit = hasPerm("student.change_student");
   const canPay = useRole().can("payment.record");
-  const hasActions = canEdit || canPay;
+  const canDelete = hasPerm("student.delete_student");
+  const [deleting, setDeleting] = useState<ApiStudent | null>(null);
   const [paying, setPaying] = useState<{ lead: number; name: string } | null>(null);
   const [editId, setEditId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -153,21 +162,21 @@ export default function StudentsPage() {
               <TableHead>Phone</TableHead>
               <TableHead>Enrolled</TableHead>
               <TableHead>Status</TableHead>
-              {hasActions && <TableHead className="w-24" />}
+              <TableHead className="w-20 pr-4 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={hasActions ? 6 : 5}>
+                  <TableCell colSpan={6}>
                     <Skeleton className="h-6 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={hasActions ? 6 : 5} className="py-12 text-center">
+                <TableCell colSpan={6} className="py-12 text-center">
                   <GraduationCap className="text-muted-foreground mx-auto size-6" />
                   <p className="mt-2 text-sm font-semibold">No students yet</p>
                 </TableCell>
@@ -196,38 +205,38 @@ export default function StudentsPage() {
                     {s.status}
                   </span>
                 </TableCell>
-                {hasActions && (
-                  <TableCell className="pr-4 text-right whitespace-nowrap">
-                    {canPay && s.lead != null && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Record payment for ${s.full_name}`}
-                        title="Record payment"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPaying({ lead: s.lead!, name: s.full_name });
-                        }}
-                      >
-                        <Wallet />
+                <TableCell className="pr-4 text-right" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" variant="ghost" className="size-8" aria-label={`Actions for ${s.full_name}`}>
+                        <MoreHorizontal />
                       </Button>
-                    )}
-                    {canEdit && (
-                      <Button aria-keyshortcuts="E"
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Edit ${s.full_name}`}
-                        title="Edit"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditId(s.id);
-                        }}
-                      >
-                        <Pencil />
-                      </Button>
-                    )}
-                  </TableCell>
-                )}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem onSelect={() => setDetailId(s.id)}>
+                        <Eye className="size-4" /> View
+                      </DropdownMenuItem>
+                      {canEdit && (
+                        <DropdownMenuItem onSelect={() => setEditId(s.id)}>
+                          <Pencil className="size-4" /> Edit
+                        </DropdownMenuItem>
+                      )}
+                      {canPay && s.lead != null && (
+                        <DropdownMenuItem onSelect={() => setPaying({ lead: s.lead!, name: s.full_name })}>
+                          <Wallet className="size-4" /> Record payment
+                        </DropdownMenuItem>
+                      )}
+                      {canDelete && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(s)}>
+                            <Trash2 className="size-4" /> Delete
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -256,6 +265,7 @@ export default function StudentsPage() {
       />
 
       <StudentDetailSheet studentId={detailId} onClose={() => setDetailId(null)} />
+      <DeleteStudentDialog student={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }

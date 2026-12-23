@@ -5,6 +5,7 @@ import {
   CalendarClock,
   FileText,
   GraduationCap,
+  Handshake,
   Layers,
   MapPin,
   Mail,
@@ -38,6 +39,7 @@ export const ICONS: Record<ApiTimelineKind, React.ComponentType<{ className?: st
   visit: MapPin,
   training: Presentation,
   task: ListTodo,
+  otj: Handshake,
 };
 
 export const TONES: Partial<Record<ApiTimelineKind, string>> = {
@@ -54,4 +56,5 @@ export const TONES: Partial<Record<ApiTimelineKind, string>> = {
   visit: "bg-teal-500/10 text-teal-600",
   training: "bg-emerald-500/10 text-emerald-600",
   task: "bg-violet-500/10 text-violet-600",
+  otj: "bg-orange-500/10 text-orange-600",
 };

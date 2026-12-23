@@ -1,4 +1,5 @@
-import type { ApiLeadOrigin, ApiLeadParked } from "@/types/leads-api";
+import type { JoinType } from "@/types";
+import type { ApiLeadOrigin, ApiLeadOtj, ApiLeadParked } from "@/types/leads-api";
 
 /**
  * Lead-management domain types: the UI shape of a lead (camelCase, resolved
@@ -224,6 +225,10 @@ export interface Lead {
   visitedOffice?: boolean;
   /** Where the lead came from (the server's grouping). */
   origin?: ApiLeadOrigin;
+  /** Joins as Normal, JRP or OTJ. */
+  joinType?: JoinType;
+  /** The OTJ batches the lead is in, newest first. */
+  otj?: ApiLeadOtj[];
   /** Who added the lead in the CRM (none for the website, chat or an import). */
   createdByName?: string;
   /** Location FK ids + labels (live API path). */
@@ -342,6 +347,11 @@ export interface LeadListItem {
   manual?: boolean;
   /** Where the lead came from (the server's grouping). */
   origin?: ApiLeadOrigin;
+  /** Joins as Normal, JRP or OTJ. */
+  joinType?: JoinType;
+  /** OTJ leads: the newest partner and OTJ batch. */
+  otjPartnerName?: string;
+  otjBatchName?: string;
 
   /** Numeric backend id when from the API. */
   apiId?: number;

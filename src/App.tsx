@@ -14,6 +14,9 @@ import CourseBatchesPage from "@/pages/batches/course-batches";
 import CertificatesPage from "@/pages/certificates";
 import CallMinutesPage from "@/pages/call-minutes";
 import NotFoundPage from "@/pages/not-found";
+import OtjPage from "@/pages/otj";
+import OtjBatchPage from "@/pages/otj/otj-batch-detail";
+import OtjPartnerPage from "@/pages/otj/partner-detail";
 import CoursesPage from "@/pages/courses";
 import DuesPage from "@/pages/dues";
 import OpenEnrollment from "@/pages/enrollments/open-enrollment";
@@ -101,6 +104,9 @@ export default function App() {
           <Route path="/batches/slots" element={<Navigate to="/batches/shifts" replace />} />
           <Route path="/batches/course/:courseId" element={<RequireCaps caps="batches.view"><CourseBatchesPage /></RequireCaps>} />
           <Route path="/batches/:id" element={<RequireCaps caps="batches.view"><BatchDetailPage /></RequireCaps>} />
+          <Route path="/otj" element={<RequireCaps caps="otj.partners.view"><OtjPage /></RequireCaps>} />
+          <Route path="/otj/partners/:id" element={<RequireCaps caps="otj.partners.view"><OtjPartnerPage /></RequireCaps>} />
+          <Route path="/otj/batches/:id" element={<RequireCaps caps="otj.batches.view"><OtjBatchPage /></RequireCaps>} />
           <Route path="/certificates" element={<RequireCaps caps="enrollment.view"><CertificatesPage /></RequireCaps>} />
           <Route path="/courses/batches" element={<Navigate to="/batches/shifts" replace />} />
           <Route path="/courses/course-batches" element={<Navigate to="/batches" replace />} />

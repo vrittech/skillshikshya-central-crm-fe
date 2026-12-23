@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/auth";
-import { useCourseBatchSummary, useCourseBatches, useDeleteCourseBatch } from "@/hooks/use-batches";
+import { useCourseBatchSummary, useCourseBatches } from "@/hooks/use-batches";
 import { formatDate, formatNPR } from "@/lib/leads-format";
 import { batchShift } from "@/lib/time-slots";
 import { cn } from "@/lib/utils";
 import type { CourseBatch, CourseBatchStatus } from "@/types";
-import { ConfirmDelete, RowMenu } from "./batch-bits";
+import { RowMenu } from "./batch-bits";
 import { CourseBatchDialog } from "./course-batch-dialog";
+import { DeleteBatchDialog } from "./delete-batch-dialog";
 import { STATUS_BADGE, STATUS_LABEL } from "./status";
 
 const STATUSES: CourseBatchStatus[] = ["running", "upcoming", "closed"];
@@ -31,7 +32,6 @@ export default function CourseBatchesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CourseBatch | null>(null);
   const [deleting, setDeleting] = useState<CourseBatch | null>(null);
-  const del = useDeleteCourseBatch();
 
   const summaryQ = useCourseBatchSummary();
   const course = summaryQ.data?.find((c) => c.id === id);
@@ -120,15 +120,7 @@ export default function CourseBatchesPage() {
         courseBatch={editing}
         course={course ? { id: course.id, name: course.name } : null}
       />
-      <ConfirmDelete
-        name={deleting?.name}
-        description="This cannot be undone."
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) del.mutate(deleting.id);
-          setDeleting(null);
-        }}
-      />
+      <DeleteBatchDialog batch={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }

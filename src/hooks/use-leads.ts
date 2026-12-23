@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
 import { celebrate } from "@/lib/celebrate";
+import { isJoinType } from "@/lib/join-type";
 import { isOrigin } from "@/lib/lead-origin";
 import { phoneMatchOf } from "@/lib/phone-match";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -48,6 +49,9 @@ import type {
   PaymentListParams,
   ApiTransferPreview,
   ApiTransferResult,
+  ApiChangeCourseBody,
+  ApiChangeCourseParams,
+  ApiRepeatBody,
 } from "@/types/leads-api";
 import type { ApiInvoice } from "@/types/invoices";
 import { type Lead, type LeadListItem, type LeadTab, tabAction } from "@/types/leads";
@@ -80,6 +84,8 @@ export function buildApiParams(
   if (f.dateTo) p.to_date = f.dateTo;
   if (f.enrollment !== "all") p.enrollment_status = f.enrollment;
   if (isOrigin(f.origin)) p.origin = f.origin;
+  if (isJoinType(f.joinType)) p.join_type = f.joinType;
+  if (f.otjPartner !== "all") p.otj_partner = Number(f.otjPartner);
   return p;
 }
 
@@ -818,6 +824,67 @@ export function useSeatAction(leadId?: number) {
   });
 }
 
+/** The lead as the API sends it (join type, OTJ batches), for dialogs that need its raw fields. */
+export function useApiLead(leadId?: number) {
+  return useQuery({
+    queryKey: ["lead", "raw", leadId],
+    enabled: leadId != null,
+    queryFn: () => leadsService.get(leadId as number),
+    staleTime: 30_000,
+  });
+}
+
+/** Does the person already take this course? "repeat" suggests a repeat seat over a new enrollment. */
+export function useCourseCheck(leadId?: number, course?: number) {
+  return useQuery({
+    queryKey: ["lead", "course-check", leadId, course],
+    enabled: leadId != null && course != null,
+    queryFn: () => leadsService.courseCheck(leadId as number, course as number),
+  });
+}
+
+/** Keys a repeat seat or a course change touches. */
+const SEAT_MONEY_KEYS = ["lead", "leads", "enrollments", "course-batches", "students", "student", "teams", "invoices", "reports"];
+
+/** Sit the same course again in another batch: no new fee, the money stays on the first enrollment. */
+export function useAddRepeat(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: ApiRepeatBody }) =>
+      leadsService.addRepeat(leadId as number, id, body),
+    onSuccess: (data) => {
+      toast.success("Repeat seat added", { description: data.current_batch_name ?? data.batch_name ?? undefined });
+      for (const key of SEAT_MONEY_KEYS) void qc.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not add the repeat seat")),
+  });
+}
+
+/** What Change course would do with the money; refetched as the dialog changes. */
+export function useChangeCoursePreview(leadId?: number, id?: number, params?: ApiChangeCourseParams | null) {
+  return useQuery({
+    queryKey: ["lead", "change-course-preview", leadId, id, params],
+    enabled: leadId != null && id != null && params != null,
+    queryFn: () => leadsService.changeCoursePreview(leadId as number, id as number, params as ApiChangeCourseParams),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+/** Move to another course; returns the new enrollment. */
+export function useChangeCourse(leadId?: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: ApiChangeCourseBody }) =>
+      leadsService.changeCourse(leadId as number, id, body),
+    onSuccess: (data) => {
+      toast.success("Course changed", { description: data.course_name ?? undefined });
+      for (const key of [...SEAT_MONEY_KEYS, "payments"]) void qc.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not change the course")),
+  });
+}
+
 /** Cancel or reinstate an enrollment. Both need a reason and add a history row. */
 export function useEnrollmentStatusAction(leadId?: number) {
   const qc = useQueryClient();
@@ -941,6 +1008,31 @@ export function usePaymentAction() {
       void qc.invalidateQueries({ queryKey: ["invoices"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not update the payment")),
+  });
+}
+
+/** Delete a payment for good, with its receipt; the enrollment's paid and left follow. */
+export function useDeletePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      leadId,
+      enrollmentId,
+      id,
+      reason,
+    }: {
+      leadId: number;
+      enrollmentId: number;
+      id: number;
+      reason: string;
+    }) => leadsService.deletePayment(leadId, enrollmentId, id, reason),
+    onSuccess: () => {
+      toast.success("Payment deleted");
+      for (const key of ["lead", "enrollments", "payments", "invoices", "course-batches", "reports", "students"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not delete the payment")),
   });
 }
 

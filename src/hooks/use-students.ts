@@ -40,14 +40,29 @@ export function useCreateStudent() {
   });
 }
 
-/** Delete a student added by mistake. The server refuses one with a lead, enrollments, payments or documents. */
+/** What deleting a student would remove (enrollments, payments, certificates…). */
+export function useStudentDeleteCheck(id: number | null) {
+  return useQuery({
+    queryKey: ["students", "delete-check", id],
+    queryFn: () => studentsService.deleteCheck(id as number),
+    enabled: id != null,
+    staleTime: 0,
+  });
+}
+
+/** Delete a student for good, with every enrollment, payment, invoice, certificate and document. The lead stays. */
 export function useDeleteStudent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => studentsService.remove(id),
     onSuccess: () => {
       toast.success("Student deleted");
-      void qc.invalidateQueries({ queryKey: ["students"] });
+      for (const key of [
+        "students", "student", "lead", "leads", "enrollments", "payments", "invoices", "certificates",
+        "course-batches", "reports", "teams",
+      ]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not delete the student")),
   });

@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { JOIN_TYPES } from "@/lib/join-type";
 import { ORIGIN_OPTIONS } from "@/lib/lead-origin";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,10 @@ export interface LeadFilterState {
   dateFrom: string;
   /** Created on or before, `YYYY-MM-DD` ("" = unset) — maps to `?to_date=`. */
   dateTo: string;
+  /** Joins as normal, jrp or otj ("all" = any) — maps to `?join_type=`. */
+  joinType: string;
+  /** An OTJ partner's leads ("all" = any) — maps to `?otj_partner=`. */
+  otjPartner: string;
 }
 
 export const DEFAULT_FILTERS: LeadFilterState = {
@@ -44,6 +49,8 @@ export const DEFAULT_FILTERS: LeadFilterState = {
   createdDate: "",
   dateFrom: "",
   dateTo: "",
+  joinType: "all",
+  otjPartner: "all",
 };
 
 export interface FilterOption {
@@ -57,6 +64,8 @@ export interface LeadFilterOptions {
   courses: FilterOption[];
   counselors: FilterOption[];
   priorities: FilterOption[];
+  /** OTJ partners, for the partner filter (empty without the OTJ right). */
+  otjPartners?: FilterOption[];
 }
 
 // Students (a confirmed enrollment) are on the Students page, not in the lead
@@ -229,6 +238,34 @@ export function LeadFilters({ value, onChange, options, sort }: Props) {
         <FilterToggle active={value.overdueOnly} onClick={() => set("overdueOnly", !value.overdueOnly)}>
           Overdue
         </FilterToggle>
+        <span className="bg-border mx-1 hidden h-5 w-px sm:block" aria-hidden />
+        <div role="group" aria-label="Joins as" className="flex flex-wrap items-center gap-2">
+          {JOIN_TYPES.map((j) => (
+            <FilterToggle
+              key={j.value}
+              active={value.joinType === j.value}
+              onClick={() =>
+                onChange({
+                  ...value,
+                  joinType: value.joinType === j.value ? "all" : j.value,
+                  // A partner is only for OTJ leads.
+                  otjPartner: j.value === "otj" && value.joinType !== "otj" ? value.otjPartner : "all",
+                })
+              }
+            >
+              {j.label}
+            </FilterToggle>
+          ))}
+        </div>
+        {!!options.otjPartners?.length && (
+          <FilterSelect
+            label="OTJ partner"
+            value={value.otjPartner}
+            onChange={(v) => onChange({ ...value, otjPartner: v, joinType: v === "all" ? value.joinType : "otj" })}
+            allLabel="All partners"
+            options={options.otjPartners}
+          />
+        )}
         {activeCount > 0 && (
           <Button
             variant="ghost"

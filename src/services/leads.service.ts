@@ -41,7 +41,13 @@ import type {
   ApiTransferBody,
   ApiTransferPreview,
   ApiTransferResult,
+  ApiChangeCourseBody,
+  ApiChangeCourseParams,
+  ApiChangeCoursePreview,
+  ApiCourseCheck,
+  ApiRepeatBody,
 } from "@/types/leads-api";
+import type { JoinType } from "@/types";
 import type { ApiInvoice } from "@/types/invoices";
 
 /** Query params accepted by GET /api/leads/ (see be-mds/lead_app_lead_api_guide.md). */
@@ -101,6 +107,11 @@ export interface LeadListParams {
   /** Leads with an enrollment in this status, e.g. "pending". */
   enrollment_status?: string;
   origin?: ApiLeadOrigin;
+  /** Joins as: normal, jrp or otj. */
+  join_type?: JoinType;
+  /** OTJ leads of one partner, or of one OTJ batch. */
+  otj_partner?: number;
+  otj_batch?: number;
   ordering?: string;
 }
 
@@ -336,6 +347,38 @@ export const leadsService = {
     return data;
   },
 
+  /** Before a new enrollment: does the person already take this course? */
+  async courseCheck(leadId: number, course: number) {
+    const { data } = await api.get<ApiCourseCheck>(`/leads/${leadId}/enrollments/course-check/`, {
+      params: { course },
+    });
+    return data;
+  },
+
+  /** A repeat seat in another batch of the same course: no new fee; the money stays on this one. */
+  async addRepeat(leadId: number, id: number, body: ApiRepeatBody) {
+    const { data } = await api.post<ApiEnrollment>(`/leads/${leadId}/enrollments/${id}/repeat/`, body);
+    return data;
+  },
+
+  /** What Change course would do with the money, without doing it. */
+  async changeCoursePreview(leadId: number, id: number, params: ApiChangeCourseParams) {
+    const { data } = await api.get<ApiChangeCoursePreview>(
+      `/leads/${leadId}/enrollments/${id}/change-course-preview/`,
+      { params },
+    );
+    return data;
+  },
+
+  /** Move to another course: what was paid stays on this one and counts toward the new one. */
+  async changeCourse(leadId: number, id: number, body: ApiChangeCourseBody) {
+    const { data } = await api.post<ApiEnrollment>(
+      `/leads/${leadId}/enrollments/${id}/change-course/`,
+      body,
+    );
+    return data;
+  },
+
   /** Cancel with a reason. With voidPayments its payments, receipts and fee invoice are voided too. */
   async cancelEnrollment(leadId: number, id: number, reason: string, voidPayments = false) {
     const { data } = await api.post<ApiEnrollment>(
@@ -423,6 +466,10 @@ export const leadsService = {
       { account, reason },
     );
     return data;
+  },
+  /** Permanent delete with its receipt and online payment; adds a "Payment deleted" history row. */
+  async deletePayment(leadId: number, enrollmentId: number, id: number, reason: string) {
+    await api.delete(`/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/`, { data: { reason } });
   },
   async voidPayment(leadId: number, enrollmentId: number, id: number, reason: string) {
     const { data } = await api.post<ApiPayment>(

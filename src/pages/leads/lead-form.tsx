@@ -1,4 +1,5 @@
 import { ArrowLeft, ChevronDown, Plus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -27,6 +28,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LeadPresence } from "@/components/live/presence";
+import { Segmented } from "@/components/segmented";
+import { useRole } from "@/context/role";
+import { JOIN_LABEL, JOIN_TYPES } from "@/lib/join-type";
+import { otjBatchesService } from "@/services/otj.service";
 import { useShowLead } from "@/lib/live/presence";
 import { EDUCATION_LEVELS, LEARNING_MODES, SHIFTS } from "@/data/lead-lookups";
 import { useCourses } from "@/hooks/use-courses";
@@ -333,6 +338,7 @@ export default function LeadFormPage() {
         existing.customData.hasLaptop == null ? "" : existing.customData.hasLaptop ? "yes" : "no",
       cd_education: existing.customData.educationLevel ?? "",
       cd_institution: existing.customData.institutionName ?? "",
+      join_type: existing.joinType ?? "normal",
     });
     setLabels({
       counselor: existing.assignedToName ?? "",
@@ -485,7 +491,22 @@ export default function LeadFormPage() {
 
   const createLead = useCreateLead();
   const updateLead = useUpdateLead();
-  const saving = createLead.isPending || updateLead.isPending;
+  const [addingToOtj, setAddingToOtj] = useState(false);
+  const saving = createLead.isPending || updateLead.isPending || addingToOtj;
+
+  // OTJ: the lead can be put in a partner's OTJ batch here, unless it is in one already.
+  const { can } = useRole();
+  const inOtjBatch = !!existing?.otj?.length;
+  const offerOtjBatch = form.join_type === "otj" && !inOtjBatch && can("otj.members.add");
+  const otjBatchesQ = useQuery({
+    queryKey: ["otj", "batches", "options"],
+    queryFn: () => otjBatchesService.list({ page_size: 100 }),
+    enabled: offerOtjBatch,
+    staleTime: 60_000,
+  });
+  const otjBatchOptions = (otjBatchesQ.data?.results ?? [])
+    .filter((b) => b.status !== "closed")
+    .map((b) => ({ value: String(b.id), label: `${b.partner_name} · ${b.name}` }));
 
   // Leads with the same phone number.
   const phoneQ = usePhoneMatch(form.phone, editing ? existing?.apiId : undefined);
@@ -527,9 +548,23 @@ export default function LeadFormPage() {
 
     const done = (targetId?: number | string) => navigate(targetId ? `/leads/${targetId}` : "/leads");
     // Additional courses live in the nested collection — sync them, then navigate.
+    // OTJ: add the lead to the picked OTJ batch once it is saved.
+    const addToOtj = async (leadApiId: number) => {
+      if (!offerOtjBatch || !form.otj_batch) return;
+      setAddingToOtj(true);
+      try {
+        const member = await otjBatchesService.addMember(Number(form.otj_batch), { lead: leadApiId });
+        toast.success(`Added to ${member.partner_name} · ${member.otj_batch_name}`);
+      } catch (e) {
+        toast.error(apiErrorMessage(e, "Saved, but not added to the OTJ batch"));
+      } finally {
+        setAddingToOtj(false);
+      }
+    };
     const syncThenDone = (leadApiId?: number, target?: number | string) => {
-      if (leadApiId != null) void syncAdditionalCourses(leadApiId).finally(() => done(target));
-      else done(target);
+      if (leadApiId != null) {
+        void Promise.allSettled([syncAdditionalCourses(leadApiId), addToOtj(leadApiId)]).finally(() => done(target));
+      } else done(target);
     };
 
     if (editing) {
@@ -677,6 +712,7 @@ export default function LeadFormPage() {
         summary={summaryOf([
           labels.course,
           form.additional_courses.length > 0 && `+${form.additional_courses.length} more`,
+          form.join_type !== "normal" && JOIN_LABEL[form.join_type],
         ])}
         {...section("course")}
       >
@@ -695,6 +731,42 @@ export default function LeadFormPage() {
             />
           </Field>
         </div>
+        <div className="sm:col-span-2">
+          <Field
+            label="Joins as"
+            optional={false}
+            helper={
+              form.join_type === "otj"
+                ? inOtjBatch
+                  ? `In ${existing?.otj?.[0]?.partner_name} · ${existing?.otj?.[0]?.otj_batch_name}. The partner pays.`
+                  : "A partner college or company pays. Put them in the partner's OTJ batch."
+                : JOIN_TYPES.find((j) => j.value === form.join_type)?.hint
+            }
+          >
+            <Segmented
+              label="Joins as"
+              options={JOIN_TYPES.map((j) => ({ value: j.value, label: j.label }))}
+              value={form.join_type}
+              onChange={(v) => set("join_type", v)}
+              className="w-fit"
+            />
+          </Field>
+        </div>
+        {offerOtjBatch && (
+          <div className="sm:col-span-2">
+            <Field label="OTJ batch" helper="The partner's batch to add them to. You can also add them from the OTJ page.">
+              <Combobox
+                value={form.otj_batch}
+                onChange={(v) => set("otj_batch", v)}
+                options={otjBatchOptions}
+                placeholder={otjBatchesQ.isLoading ? "Loading OTJ batches…" : "Select OTJ batch"}
+                searchPlaceholder="Search OTJ batches…"
+                emptyText="No open OTJ batches."
+                loading={otjBatchesQ.isFetching}
+              />
+            </Field>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <Field
             label="Other courses of interest"

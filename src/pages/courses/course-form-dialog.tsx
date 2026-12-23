@@ -32,6 +32,7 @@ interface FormState {
   course_type: CourseType;
   name: string;
   full_amount: string;
+  jrp_amount: string;
   one_time_payment_discount: string;
   syllabus: string;
   remarks: string;
@@ -44,6 +45,7 @@ const emptyForm: FormState = {
   course_type: "course",
   name: "",
   full_amount: "",
+  jrp_amount: "",
   one_time_payment_discount: "",
   syllabus: "",
   remarks: "",
@@ -57,6 +59,7 @@ function toForm(course: Course): FormState {
     course_type: course.course_type,
     name: course.name,
     full_amount: course.full_amount,
+    jrp_amount: course.jrp_amount ?? "",
     one_time_payment_discount: course.one_time_payment_discount ?? "",
     syllabus: course.syllabus ?? "",
     remarks: course.remarks ?? "",
@@ -81,6 +84,7 @@ export function CourseFormDialog({
   const update = useUpdateCourse();
   const categoriesQ = useCourseCategories(open);
   const busy = create.isPending || update.isPending;
+  const jrpError = form.jrp_amount !== "" && Number(form.jrp_amount) < 0 ? "A price can't be below 0." : null;
 
   useEffect(() => {
     if (open) setForm(course ? toForm(course) : emptyForm);
@@ -101,6 +105,8 @@ export function CourseFormDialog({
       course_type: form.course_type,
       name: form.name,
       full_amount: form.full_amount,
+      // Blank = the course takes no JRP students.
+      jrp_amount: form.jrp_amount.trim() === "" ? null : form.jrp_amount,
       one_time_payment_discount: form.one_time_payment_discount || undefined,
       syllabus: form.syllabus || undefined,
       remarks: form.remarks || undefined,
@@ -164,6 +170,36 @@ export function CourseFormDialog({
                 value={form.full_amount}
                 onChange={(e) => set("full_amount", e.target.value)}
               />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="course-jrp">JRP price (NPR)</Label>
+                {Number(form.full_amount) > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-brand -my-1 h-6 px-2 text-xs"
+                    onClick={() => set("jrp_amount", String(Math.round(Number(form.full_amount) * 3 * 100) / 100))}
+                  >
+                    3× normal
+                  </Button>
+                )}
+              </div>
+              <Input
+                id="course-jrp"
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder="Not offered"
+                value={form.jrp_amount}
+                onChange={(e) => set("jrp_amount", e.target.value)}
+              />
+              {jrpError ? (
+                <p className="text-destructive text-xs">{jrpError}</p>
+              ) : (
+                <p className="text-muted-foreground text-xs">What Job Ready Program students pay. Blank: no JRP students.</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="course-discount">One-time payment discount (NPR)</Label>
@@ -234,7 +270,7 @@ export function CourseFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="brand" disabled={busy}>
+            <Button type="submit" variant="brand" disabled={busy || !!jrpError}>
               {busy ? "Saving…" : isEdit ? "Save changes" : "Create course"}
             </Button>
           </DialogFooter>

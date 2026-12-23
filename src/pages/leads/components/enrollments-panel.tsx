@@ -9,6 +9,8 @@ import {
   MoreHorizontal,
   PencilLine,
   Plus,
+  Repeat,
+  Shuffle,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -19,6 +21,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChipPicker } from "@/components/chips";
+import { JoinBadge, RepeatBadge } from "@/components/join-badge";
 import { ReasonDialog } from "@/components/reason-dialog";
 import {
   AlertDialog,
@@ -57,6 +60,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRole } from "@/context/role";
 import { CertificateLine } from "./certificate-line";
+import { ChangeDialog } from "./change-dialog";
+import { RepeatDialog } from "./repeat-dialog";
 import {
   useChangeEnrollmentStatus,
   useEnrollmentHistory,
@@ -71,7 +76,7 @@ import { daysText, dueSummary } from "@/lib/due-dates";
 import { copyText } from "@/lib/clipboard";
 import { changeText } from "@/lib/history-format";
 import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
-import { canSit, enrolledBatchIfDifferent, seatText } from "@/lib/seats";
+import { canSit, courseChangeBlock, enrolledBatchIfDifferent, seatText } from "@/lib/seats";
 import { cn } from "@/lib/utils";
 import type {
   ApiEnrollment,
@@ -430,6 +435,85 @@ function SectionRow({
   );
 }
 
+const NOTE_LINK = "text-foreground font-medium hover:underline";
+
+/** Where the money of this enrollment sits: repeat, OTJ, changed course. */
+function EnrollmentNotes({ enrollment: e, credits }: { enrollment: ApiEnrollment; credits: number }) {
+  const notes: ReactNode[] = [];
+  if (e.is_repeat && e.repeat_of != null) {
+    notes.push(
+      <>
+        Fee on{" "}
+        <Link to={`/enrollments/${e.repeat_of}`} className={NOTE_LINK}>
+          {e.repeat_of_batch_name ?? "the first enrollment"}
+        </Link>
+      </>,
+    );
+  }
+  if (e.join_type === "otj") {
+    notes.push(
+      e.otj ? (
+        <>
+          Paid by partner ·{" "}
+          <Link to={`/otj/partners/${e.otj.partner}`} className={NOTE_LINK}>
+            {e.otj.partner_name}
+          </Link>{" "}
+          ·{" "}
+          <Link to={`/otj/batches/${e.otj.otj_batch}`} className={NOTE_LINK}>
+            {e.otj.otj_batch_name}
+          </Link>
+        </>
+      ) : (
+        "Paid by partner"
+      ),
+    );
+  }
+  if (e.changed_from != null && e.changed_from_course_name) {
+    notes.push(
+      <>
+        {credits > 0 ? `${formatNPR(credits)} paid on ` : "Changed from "}
+        <Link to={`/enrollments/${e.changed_from}`} className={NOTE_LINK}>
+          {e.changed_from_course_name}
+        </Link>
+      </>,
+    );
+  }
+  if (e.changed_to) {
+    notes.push(
+      <>
+        Changed to{" "}
+        <Link to={`/enrollments/${e.changed_to.id}`} className={NOTE_LINK}>
+          {e.changed_to.course_name}
+        </Link>
+      </>,
+    );
+  }
+  const repeats = (e.repeats ?? []).filter((r) => r.status !== "cancelled");
+  if (repeats.length) {
+    notes.push(
+      <>
+        Repeat {repeats.length === 1 ? "seat" : "seats"}:{" "}
+        {repeats.map((r, i) => (
+          <span key={r.id}>
+            {i > 0 && ", "}
+            <Link to={`/enrollments/${r.id}`} className={NOTE_LINK}>
+              {r.batch_name ?? "No batch"}
+            </Link>
+          </span>
+        ))}
+      </>,
+    );
+  }
+  if (!notes.length) return null;
+  return (
+    <ul className="text-muted-foreground mt-1 grid gap-0.5 text-xs">
+      {notes.map((n, i) => (
+        <li key={i}>{n}</li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * One enrollment: what is owed and paid up top, everything else in sections
  * that open on click. On its own page (`page`) every section starts open.
@@ -448,13 +532,25 @@ export function EnrollmentCard({
   page?: boolean;
 }) {
   const { can } = useRole();
-  const canPay = can("payment.record");
-  const canAdjust = can("money.adjust");
+  // A repeat seat has no fee of its own (it is on the first enrollment); an OTJ seat is paid by the partner.
+  const isRepeat = !!enrollment.is_repeat;
+  const isOtj = enrollment.join_type === "otj";
+  const noMoney = isRepeat || isOtj;
+  const canPay = can("payment.record") && !noMoney;
+  const canAdjust = can("money.adjust") && !noMoney;
   const [payOpen, setPayOpen] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const canChange =
+    canManage &&
+    leadId != null &&
+    !enrollment.changed_to &&
+    (canSit(enrollment) || !courseChangeBlock(enrollment));
+  const canRepeat = canManage && leadId != null && !isRepeat && canSit(enrollment);
   const sections: Section[] = [
-    "fee",
-    ...(can("payment.view") ? (["payments"] as const) : []),
-    ...(canSit(enrollment) ? (["due", "reminders"] as const) : []),
+    ...(noMoney ? [] : (["fee"] as const)),
+    ...(can("payment.view") && !noMoney ? (["payments"] as const) : []),
+    ...(canSit(enrollment) && !noMoney ? (["due", "reminders"] as const) : []),
     ...(canSit(enrollment) || !!enrollment.placements?.length ? (["seats"] as const) : []),
     "history",
   ];
@@ -481,19 +577,23 @@ export function EnrollmentCard({
   const discounts = Number(enrollment.discounts_total ?? 0);
   const writeOffs = Number(enrollment.write_offs_total ?? 0);
   const refunds = Number(enrollment.refunds_total ?? 0);
+  // Paid on an earlier course (Change course), and the unpaid part dropped when this one changed course.
+  const credits = Number(enrollment.credits_total ?? 0);
+  const movedOut = Number(enrollment.moved_out_total ?? 0);
   const remaining = Number(enrollment.remaining_amount);
-  // What the student must pay in the end, and what they have paid net of refunds.
-  const due = agreed + extras - discounts - writeOffs;
-  const netPaid = paid - refunds;
+  // What the student must pay in the end, and what they have paid net of refunds (credits count as paid).
+  const due = agreed + extras - discounts - writeOffs - movedOut;
+  const netPaid = paid - refunds + credits;
   const pct = due > 0 ? Math.max(0, Math.min(100, Math.round((netPaid / due) * 100))) : 100;
   const enrolledBatch = enrolledBatchIfDifferent(enrollment);
   const dueRows = enrollment.due_dates ?? [];
   const { lateAmount, daysLate, next } = dueSummary(dueRows);
-  const canInvoice = leadId != null && canSit(enrollment) && enrollment.has_fee_invoice === false;
+  const canInvoice =
+    leadId != null && canSit(enrollment) && !noMoney && enrollment.has_fee_invoice === false;
   const sendReminder = useSendReminder(leadId);
   const [remindOpen, setRemindOpen] = useState(false);
-  const canRemind = canManage && leadId != null && canSit(enrollment) && remaining > 0;
-  const feeLink = enrollment.fee_link ?? "";
+  const canRemind = canManage && leadId != null && canSit(enrollment) && !noMoney && remaining > 0;
+  const feeLink = noMoney ? "" : (enrollment.fee_link ?? "");
   function copyFeeLink() {
     void copyText(feeLink).then(
       () => toast.success("Fee link copied"),
@@ -533,16 +633,24 @@ export function EnrollmentCard({
                 </Link>
               )}
               <StatusPill status={enrollment.status} />
-              {enrollment.is_full_paid && <Badge variant="brand">Fully paid</Badge>}
+              <JoinBadge joinType={enrollment.join_type} />
+              {isRepeat && <RepeatBadge />}
+              {enrollment.is_full_paid && !noMoney && <Badge variant="brand">Fully paid</Badge>}
             </div>
             <p className="text-muted-foreground mt-0.5 text-sm">
               {seatText(enrollment)} · Enrolled{" "}
               {formatDate(enrollment.enrollment_date ?? undefined)}
               {enrollment.sold_by_name ? ` · Counselor ${enrollment.sold_by_name}` : ""}
             </p>
+            <EnrollmentNotes enrollment={enrollment} credits={credits} />
           </div>
           {(canManage || canPay || canAdjust || canChangeAgent) && (
             <div className="flex items-center gap-2">
+              {canChange && (
+                <Button size="sm" variant="outline" onClick={() => setChangeOpen(true)}>
+                  <Shuffle /> Change
+                </Button>
+              )}
               {canManage && isPending && leadId != null && (
                 <Button size="sm" variant="brand" onClick={() => setConfirmOpen(true)}>
                   <BadgeCheck /> Confirm
@@ -564,6 +672,11 @@ export function EnrollmentCard({
                     {canManage && leadId != null && canSit(enrollment) && (
                       <>
                         <SeatMenuItems enrollment={enrollment} onAction={setSeatAction} />
+                        {canRepeat && (
+                          <DropdownMenuItem onSelect={() => setRepeatOpen(true)}>
+                            <Repeat className="size-4" /> Repeat in another batch
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator />
                       </>
                     )}
@@ -632,35 +745,39 @@ export function EnrollmentCard({
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-3 divide-x rounded-xl border">
-          <Stat label="Total fee" value={formatNPR(due)} />
-          <Stat label="Paid" value={formatNPR(netPaid)} />
-          <Stat
-            label={remaining < 0 ? "Credit" : "Remaining"}
-            value={formatNPR(Math.abs(remaining))}
-            tone={lateAmount > 0 ? "text-destructive" : undefined}
-          />
-        </div>
+        {!noMoney && (
+          <>
+            <div className="mt-4 grid grid-cols-3 divide-x rounded-xl border">
+              <Stat label="Total fee" value={formatNPR(due)} />
+              <Stat label="Paid" value={formatNPR(netPaid)} />
+              <Stat
+                label={remaining < 0 ? "Credit" : "Remaining"}
+                value={formatNPR(Math.abs(remaining))}
+                tone={lateAmount > 0 ? "text-destructive" : undefined}
+              />
+            </div>
 
-        <div className="bg-muted mt-3 h-1.5 overflow-hidden rounded-full">
-          <div
-            className={cn("h-full rounded-full", remaining <= 0 ? "bg-emerald-500" : "bg-brand")}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-        <p className="text-muted-foreground mt-1.5 text-xs">
-          {pct}% collected
-          {lateAmount > 0 ? (
-            <span className="text-destructive">
-              {" "}
-              · Late {formatNPR(lateAmount)} · {daysText(daysLate)}
-            </span>
-          ) : next?.due_on ? (
-            ` · Next due ${formatDate(next.due_on)}: ${formatNPR(Number(next.left))}`
-          ) : (
-            ""
-          )}
-        </p>
+            <div className="bg-muted mt-3 h-1.5 overflow-hidden rounded-full">
+              <div
+                className={cn("h-full rounded-full", remaining <= 0 ? "bg-emerald-500" : "bg-brand")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <p className="text-muted-foreground mt-1.5 text-xs">
+              {pct}% collected
+              {lateAmount > 0 ? (
+                <span className="text-destructive">
+                  {" "}
+                  · Late {formatNPR(lateAmount)} · {daysText(daysLate)}
+                </span>
+              ) : next?.due_on ? (
+                ` · Next due ${formatDate(next.due_on)}: ${formatNPR(Number(next.left))}`
+              ) : (
+                ""
+              )}
+            </p>
+          </>
+        )}
 
         {leadId != null && <TeamsLicenceLine enrollment={enrollment} canManage={canManage} />}
         <CertificateLine enrollment={enrollment} />
@@ -692,7 +809,16 @@ export function EnrollmentCard({
                     <Fee label="Later discounts" value={`− ${formatNPR(discounts)}`} />
                   )}
                   {writeOffs > 0 && <Fee label="Written off" value={`− ${formatNPR(writeOffs)}`} />}
+                  {movedOut > 0 && (
+                    <Fee label="Moved to another course" value={`− ${formatNPR(movedOut)}`} />
+                  )}
                   <Fee label="Paid" value={formatNPR(paid)} />
+                  {credits > 0 && (
+                    <Fee
+                      label={`Paid on ${enrollment.changed_from_course_name ?? "earlier course"}`}
+                      value={`+ ${formatNPR(credits)}`}
+                    />
+                  )}
                   {refunds > 0 && <Fee label="Refunded" value={`+ ${formatNPR(refunds)}`} />}
                   <Fee
                     label={remaining < 0 ? "Credit" : "Remaining"}
@@ -754,6 +880,23 @@ export function EnrollmentCard({
         action={seatAction}
         onClose={() => setSeatAction(null)}
       />
+
+      {canChange && (
+        <ChangeDialog
+          leadId={leadId}
+          enrollment={enrollment}
+          open={changeOpen}
+          onClose={() => setChangeOpen(false)}
+        />
+      )}
+      {canRepeat && (
+        <RepeatDialog
+          leadId={leadId}
+          enrollment={enrollment}
+          open={repeatOpen}
+          onClose={() => setRepeatOpen(false)}
+        />
+      )}
 
       <PaymentDialog
         open={payOpen}
@@ -864,7 +1007,10 @@ function listMoney(e: ApiEnrollment) {
     const agreed = formatNPR(Number(e.agreed_amount));
     return netPaid > 0 ? `${agreed} · ${formatNPR(netPaid)} paid` : agreed;
   }
+  if (e.changed_to) return `Changed to ${e.changed_to.course_name}`;
   if (!canSit(e)) return label(e.status);
+  if (e.is_repeat) return `Fee on ${e.repeat_of_batch_name ?? "first enrollment"}`;
+  if (e.join_type === "otj") return "Paid by partner";
   if (remaining > 0) return `${formatNPR(remaining)} left`;
   if (remaining < 0) return `${formatNPR(-remaining)} credit`;
   return "Fully paid";
@@ -898,7 +1044,11 @@ function EnrollmentListItem({
           : "hover:bg-muted/50 border-transparent",
       )}
     >
-      <p className="truncate text-sm font-medium">{e.course_name ?? "Course"}</p>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <p className="truncate text-sm font-medium">{e.course_name ?? "Course"}</p>
+        <JoinBadge joinType={e.join_type} />
+        {e.is_repeat && <RepeatBadge />}
+      </div>
       <p className="text-muted-foreground truncate text-xs">
         {listBatch(e)} · {formatDate(e.enrollment_date ?? undefined)}
         {extraStatus ? ` · ${label(e.status)}` : ""}

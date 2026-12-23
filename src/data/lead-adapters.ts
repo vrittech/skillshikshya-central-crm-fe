@@ -204,6 +204,9 @@ export function adaptApiLeadToListItem(api: ApiLead): LeadListItem {
     statusId: api.status,
     manual: api.created_by != null && !api.custom_data?.import_file,
     origin: api.origin,
+    joinType: api.join_type,
+    otjPartnerName: api.otj?.[0]?.partner_name,
+    otjBatchName: api.otj?.[0]?.otj_batch_name,
   };
 }
 
@@ -224,6 +227,8 @@ export function adaptApiLead(api: ApiLead): Lead {
     heardFrom: api.heard_from ?? undefined,
     visitedOffice: api.visited_office ?? false,
     origin: api.origin,
+    joinType: api.join_type,
+    otj: api.otj ?? [],
     createdByName: api.created_by_name ?? undefined,
     provinceId: api.province ?? null,
     provinceName: api.province_name,

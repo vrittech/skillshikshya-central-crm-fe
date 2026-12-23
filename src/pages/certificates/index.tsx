@@ -9,10 +9,11 @@ import {
   Printer,
   Search,
   Send,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { EarlyBadge } from "@/components/certificate-actions";
+import { DeleteCertificateDialog, EarlyBadge } from "@/components/certificate-actions";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import {
   useCancelCertificate,
@@ -55,6 +57,9 @@ export default function CertificatesPage() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
   const [giving, setGiving] = useState(false);
   const [cancelling, setCancelling] = useState<Certificate | null>(null);
+  const [deleting, setDeleting] = useState<Certificate | null>(null);
+  const { hasPerm } = useAuth();
+  const canDelete = hasPerm("course.delete_certificate");
   const q = useDebouncedValue(search.trim());
 
   useEffect(() => setPage(1), [status, q]);
@@ -211,6 +216,11 @@ export default function CertificatesPage() {
                               <Ban className="size-4" /> Cancel certificate
                             </DropdownMenuItem>
                           )}
+                          {canDelete && (
+                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(c)}>
+                              <Trash2 className="size-4" /> Delete certificate
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -253,6 +263,7 @@ export default function CertificatesPage() {
       </div>
 
       {canManage && <GiveCertificatesDialog open={giving} onOpenChange={setGiving} />}
+      {canDelete && <DeleteCertificateDialog certificate={deleting} onClose={() => setDeleting(null)} />}
 
       <ReasonDialog
         open={cancelling != null}

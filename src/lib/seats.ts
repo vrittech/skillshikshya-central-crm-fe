@@ -9,6 +9,14 @@ export function canSit(e: ApiEnrollment) {
   return SEAT_STATUSES.has(e.status);
 }
 
+/** Why Change course is off for this enrollment, or null when it can change course. */
+export function courseChangeBlock(e: ApiEnrollment): string | null {
+  if (e.is_repeat) return "A repeat seat can't change course. Change the course on the first enrollment.";
+  if (e.changed_to) return `Already changed to ${e.changed_to.course_name}.`;
+  if (!SEAT_STATUSES.has(e.status)) return "Only a confirmed, active or completed enrollment can change course.";
+  return null;
+}
+
 /** The seat count decides: a batch with no seats set, or no seat left, takes no one. */
 export function takesNoOne(b: CourseBatch) {
   return b.capacity == null || !b.seats_left;

@@ -1,4 +1,5 @@
 import { buildCustomDataPayload } from "@/data/lead-adapters";
+import type { JoinType } from "@/types";
 import type { ApiLeadPayload } from "@/types/leads-api";
 import type { EducationLevel, LeadCustomData, LearningMode, Shift } from "@/types/leads";
 
@@ -29,6 +30,10 @@ export interface LeadFormState {
   cd_has_laptop: string;
   cd_education: string;
   cd_institution: string;
+  /** Joins as Normal, JRP or OTJ. */
+  join_type: JoinType;
+  /** OTJ: the OTJ batch to add the lead to after saving ("" = none). */
+  otj_batch: string;
 }
 
 export const EMPTY_LEAD_FORM: LeadFormState = {
@@ -57,6 +62,8 @@ export const EMPTY_LEAD_FORM: LeadFormState = {
   cd_has_laptop: "",
   cd_education: "",
   cd_institution: "",
+  join_type: "normal",
+  otj_batch: "",
 };
 
 /**
@@ -105,6 +112,7 @@ export function leadPayloadOf(form: LeadFormState): ApiLeadPayload {
     landmark: form.landmark.trim() || null,
     heard_from: form.heard_from.trim() || null,
     visited_office: form.visited_office,
+    join_type: form.join_type,
     custom_data: buildCustomDataPayload(customData),
   };
 }

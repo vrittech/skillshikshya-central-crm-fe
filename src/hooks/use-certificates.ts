@@ -41,6 +41,20 @@ export function useGiveCertificates() {
   });
 }
 
+/** Delete a certificate for good. */
+export function useDeleteCertificate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => certificatesService.remove(id),
+    onSuccess: () => {
+      toast.success("Certificate deleted");
+      refreshAfterChange(qc);
+      void qc.invalidateQueries({ queryKey: ["course-batches"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not delete the certificate")),
+  });
+}
+
 export function useCancelCertificate() {
   const qc = useQueryClient();
   return useMutation({

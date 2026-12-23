@@ -107,9 +107,25 @@ export function useDeleteCourseBatch() {
     mutationFn: (id: number) => courseBatchesService.remove(id),
     onSuccess: () => {
       toast.success("Batch deleted");
-      void qc.invalidateQueries({ queryKey: ["course-batches"] });
+      // Its enrollments, students, payments and certificates went with it.
+      for (const key of [
+        "course-batches", "lead", "leads", "enrollments", "students", "student", "payments",
+        "invoices", "certificates", "reports", "teams",
+      ]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not delete batch")),
+  });
+}
+
+/** What deleting a batch would remove (enrollments, students, payments…). */
+export function useBatchDeleteCheck(id: number | null) {
+  return useQuery({
+    queryKey: ["course-batches", "delete-check", id],
+    queryFn: () => courseBatchesService.deleteCheck(id as number),
+    enabled: id != null,
+    staleTime: 0,
   });
 }
 

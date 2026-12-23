@@ -194,6 +194,8 @@ export interface Course {
   course_type: CourseType;
   name: string;
   full_amount: string;
+  /** The JRP (Job Ready Program) price; null = the course takes no JRP students. */
+  jrp_amount?: string | null;
   one_time_payment_discount: string | null;
   syllabus: string | null;
   remarks: string | null;
@@ -343,6 +345,50 @@ export interface BatchStudentRow {
   seat_state?: "seated" | "paused" | "none";
   now_batch?: number | null;
   now_batch_name?: string | null;
+  /** Normal, JRP or OTJ. */
+  join_type?: JoinType;
+  /** The batch page table the row belongs in: a repeat seat is "repeat" whatever its join type. */
+  section?: BatchSection;
+  is_repeat?: boolean;
+  repeat_of?: number | null;
+  /** The enrollment that holds the fee: the row's own, or a repeat seat's first enrollment. */
+  home_enrollment?: number;
+  home_batch?: number | null;
+  home_batch_name?: string | null;
+  /** The money of the home enrollment. */
+  money?: EnrollmentMoney;
+  /** The course a credit (money.credit) was paid on, from Change course. */
+  credit_from_course?: string | null;
+}
+
+/** Normal, JRP (pays the course's JRP price) or OTJ (a partner pays). */
+export type JoinType = "normal" | "jrp" | "otj";
+
+/** The tables of the batch page. */
+export type BatchSection = "students" | "jrp" | "otj" | "repeat";
+
+/** What an enrollment charges and has: fee charged, real payments, credit from an earlier course, due. */
+export interface EnrollmentMoney {
+  fee: string;
+  paid: string;
+  credit: string;
+  due: string;
+}
+
+/** A student who left this batch through Change course: their payments stay counted here. */
+export interface BatchChangedCourseRow {
+  enrollment: number;
+  lead: number;
+  name: string;
+  phone: string | null;
+  student_id: string | null;
+  join_type: JoinType;
+  money: EnrollmentMoney;
+  to_enrollment: number;
+  to_course: string;
+  to_batch: number | null;
+  to_batch_name: string | null;
+  changed_on: string | null;
 }
 
 export interface BatchStudents {
@@ -350,6 +396,8 @@ export interface BatchStudents {
   paused: BatchStudentRow[];
   /** Students who moved from this batch to another one. */
   moved_out?: BatchStudentRow[];
+  /** Students who left this batch through Change course. */
+  changed_course?: BatchChangedCourseRow[];
 }
 
 /** A batch's money, counted on the batch the student first joined. Money is a string. */
@@ -496,6 +544,26 @@ export interface BatchSheetRow {
   left?: string;
   paid_status?: SheetPaidStatus;
   paid_status_display?: string;
+}
+
+/** GET /course-batches/{id}/delete-check/: what deleting the batch removes. */
+export interface BatchDeleteCheck {
+  batch: number;
+  name: string;
+  enrollments: number;
+  /** Students deleted with the batch: they have no other enrollment. */
+  students: number;
+  /** Students who also take another course: they stay, with that course. */
+  students_kept: number;
+  payments: number;
+  invoices: number;
+  money_entries: number;
+  certificates: number;
+  /** Seat history rows (joins, moves, pauses). */
+  placements: number;
+  costs: number;
+  /** Students whose fees are on another batch: they stay, only their seat here goes. */
+  moved_through_kept: number;
 }
 
 /** GET /course-batches/{id}/sheet/ */
