@@ -1,7 +1,15 @@
-import { Download, Printer, Send } from "lucide-react";
+import { Download, Printer, Send, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { HardDeleteDialog } from "@/components/hard-delete-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useOpenCertificate, usePrintCertificate, useSendCertificate } from "@/hooks/use-certificates";
+import { useAuth } from "@/context/auth";
+import {
+  useDeleteCertificate,
+  useOpenCertificate,
+  usePrintCertificate,
+  useSendCertificate,
+} from "@/hooks/use-certificates";
 import { formatDate } from "@/lib/leads-format";
 import { localToday } from "@/lib/seats";
 import type { Certificate } from "@/types/certificates";
@@ -23,11 +31,43 @@ export function EarlyBadge({ certificate, className }: { certificate: Certificat
   );
 }
 
+/** Delete a certificate for good: its number stops verifying, and it can be given again. */
+export function DeleteCertificateDialog({
+  certificate,
+  onClose,
+}: {
+  certificate: Certificate | null;
+  onClose: () => void;
+}) {
+  const del = useDeleteCertificate();
+  return (
+    <HardDeleteDialog
+      open={certificate != null}
+      onClose={onClose}
+      title={`Delete certificate ${certificate?.number ?? ""}?`}
+      subtitle={certificate ? `${certificate.student_name} · ${certificate.course_name}` : undefined}
+      warning={
+        <>
+          <span className="text-destructive font-medium">The certificate will be deleted.</span> Its verify link
+          stops working, and emails that sent it stay without it. To keep a record instead, Cancel it.
+        </>
+      }
+      confirmName={certificate?.number}
+      confirmLabel="Delete certificate"
+      pending={del.isPending}
+      onConfirm={() => certificate && del.mutate(certificate.id, { onSuccess: onClose })}
+    />
+  );
+}
+
 /** Open or print the certificate PDF, and send it to the student (a saved-only one) or again. */
 export function CertificateActions({ certificate, canSend }: { certificate: Certificate; canSend: boolean }) {
   const open = useOpenCertificate();
   const print = usePrintCertificate();
   const send = useSendCertificate();
+  const { hasPerm } = useAuth();
+  const canDelete = hasPerm("course.delete_certificate");
+  const [deleting, setDeleting] = useState(false);
   const live = !certificate.cancelled_at;
   const sent = certificate.email_sent_at != null;
   return (
@@ -62,6 +102,21 @@ export function CertificateActions({ certificate, canSend }: { certificate: Cert
         >
           <Send /> {sent ? "Send again" : "Send"}
         </Button>
+      )}
+      {canDelete && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className="text-muted-foreground hover:text-destructive size-8"
+          onClick={() => setDeleting(true)}
+          title="Delete certificate"
+          aria-label="Delete certificate"
+        >
+          <Trash2 />
+        </Button>
+      )}
+      {canDelete && (
+        <DeleteCertificateDialog certificate={deleting ? certificate : null} onClose={() => setDeleting(false)} />
       )}
     </div>
   );

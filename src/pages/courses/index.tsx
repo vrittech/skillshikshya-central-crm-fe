@@ -169,6 +169,7 @@ export default function CoursesPage() {
               <TableHead>Name</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Full amount</TableHead>
+              <TableHead>JRP price</TableHead>
               <TableHead>One-time discount</TableHead>
               <TableHead>Syllabus</TableHead>
               <TableHead className="w-10" />
@@ -178,14 +179,14 @@ export default function CoursesPage() {
             {isLoading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={7}>
                     <Skeleton className="h-6 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-10 text-center">
+                <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
                   No courses found.
                 </TableCell>
               </TableRow>
@@ -211,6 +212,9 @@ export default function CoursesPage() {
                   <Badge variant="secondary">{TYPE_BADGE[c.course_type]}</Badge>
                 </TableCell>
                 <TableCell className="font-medium">{formatMoney(c.full_amount)}</TableCell>
+                <TableCell className={c.jrp_amount ? "font-medium" : "text-muted-foreground"}>
+                  {formatMoney(c.jrp_amount ?? null)}
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {formatMoney(c.one_time_payment_discount)}
                 </TableCell>

@@ -76,6 +76,11 @@ export const certificatesService = {
     return data;
   },
 
+  /** Permanent delete; emails that sent it stay, unlinked. */
+  async remove(id: number) {
+    await api.delete(`/certificates/${id}/`);
+  },
+
   async cancel(id: number, reason: string) {
     const { data } = await api.post<Certificate>(`/certificates/${id}/cancel/`, { reason });
     return data;

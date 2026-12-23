@@ -3,6 +3,7 @@ import type {
   Batch,
   BatchCloseCheck,
   BatchCostPayload,
+  BatchDeleteCheck,
   BatchListParams,
   BatchMoney,
   BatchSheet,
@@ -70,6 +71,12 @@ export const courseBatchesService = {
 
   async remove(id: number) {
     await api.delete(`/course-batches/${id}/`);
+  },
+
+  /** What deleting the batch would remove, for the warning before it. */
+  async deleteCheck(id: number) {
+    const { data } = await api.get<BatchDeleteCheck>(`/course-batches/${id}/delete-check/`);
+    return data;
   },
 
   /** Who sits in the batch now, who moved in, and who is paused out of it. */

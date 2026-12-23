@@ -1,6 +1,7 @@
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus, Repeat, Shuffle } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { JoinBadge, RepeatBadge } from "@/components/join-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
@@ -15,6 +16,8 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
@@ -22,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRole } from "@/context/role";
 import { useLeadEnrollments } from "@/hooks/use-leads";
 import { useStudents } from "@/hooks/use-students";
+import { formatNPR } from "@/lib/leads-format";
 import { canSit, seatText } from "@/lib/seats";
 import type { CourseBatch } from "@/types";
 import type {
@@ -29,7 +33,9 @@ import type {
   ApiSeatAction,
   ApiStudent,
 } from "@/types/leads-api";
+import { ChangeDialog } from "../leads/components/change-dialog";
 import { EnrollDialog } from "../leads/components/enroll-dialog";
+import { RepeatDialog } from "../leads/components/repeat-dialog";
 import { SeatDialog, SeatMenuItems } from "../leads/components/seat-actions";
 
 /** The student's enrollments (a lead's other enrollments are someone else's). */
@@ -52,6 +58,11 @@ export function StudentCourses({ student }: { student: ApiStudent }) {
     enrollment: ApiEnrollment;
     action: ApiSeatAction;
   } | null>(null);
+  const [other, setOther] = useState<{
+    enrollment: ApiEnrollment;
+    kind: "change" | "repeat";
+  } | null>(null);
+  const leadId = student.lead ?? undefined;
 
   return (
     <div>
@@ -73,16 +84,27 @@ export function StudentCourses({ student }: { student: ApiStudent }) {
               className="flex items-center justify-between gap-2 px-3 py-2.5"
             >
               <div className="min-w-0">
-                <Link
-                  to={`/enrollments/${e.id}`}
-                  className="text-sm font-medium hover:underline"
-                >
-                  {e.course_name ?? "Course"}
-                </Link>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Link
+                    to={`/enrollments/${e.id}`}
+                    className="truncate text-sm font-medium hover:underline"
+                  >
+                    {e.course_name ?? "Course"}
+                  </Link>
+                  <JoinBadge joinType={e.join_type} />
+                  {e.is_repeat && <RepeatBadge />}
+                </div>
                 <p className="text-muted-foreground truncate text-xs">
                   {seatText(e)}
                   {e.seat_state === "seated" && e.shift_name
                     ? ` · ${e.shift_name}`
+                    : ""}
+                  {e.is_repeat && e.repeat_of_batch_name
+                    ? ` · Fee on ${e.repeat_of_batch_name}`
+                    : ""}
+                  {e.changed_to ? ` · Changed to ${e.changed_to.course_name}` : ""}
+                  {e.changed_from_course_name && Number(e.credits_total ?? 0) > 0
+                    ? ` · ${formatNPR(Number(e.credits_total))} paid on ${e.changed_from_course_name}`
                     : ""}
                 </p>
               </div>
@@ -103,6 +125,23 @@ export function StudentCourses({ student }: { student: ApiStudent }) {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
+                      {leadId != null && (
+                        <>
+                          <DropdownMenuItem
+                            onSelect={() => setOther({ enrollment: e, kind: "change" })}
+                          >
+                            <Shuffle className="size-4" /> Change batch or course
+                          </DropdownMenuItem>
+                          {!e.is_repeat && (
+                            <DropdownMenuItem
+                              onSelect={() => setOther({ enrollment: e, kind: "repeat" })}
+                            >
+                              <Repeat className="size-4" /> Repeat in another batch
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
                       <SeatMenuItems
                         enrollment={e}
                         onAction={(action) =>
@@ -139,6 +178,22 @@ export function StudentCourses({ student }: { student: ApiStudent }) {
           onClose={() => setSeat(null)}
         />
       )}
+      {other && (
+        <ChangeDialog
+          leadId={leadId}
+          enrollment={other.enrollment}
+          open={other.kind === "change"}
+          onClose={() => setOther(null)}
+        />
+      )}
+      {other && (
+        <RepeatDialog
+          leadId={leadId}
+          enrollment={other.enrollment}
+          open={other.kind === "repeat"}
+          onClose={() => setOther(null)}
+        />
+      )}
     </div>
   );
 }
@@ -158,7 +213,9 @@ export function AddStudentToBatchDialog({
 }) {
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState("");
-  const [step, setStep] = useState<"pick" | "enroll" | "seat">("pick");
+  const [step, setStep] = useState<"pick" | "enroll" | "seat" | "repeat">(
+    "pick",
+  );
   // The box debounces what is typed.
   const studentsQ = useStudents({ search: search || undefined, page_size: 20 });
   const students = studentsQ.data?.results ?? [];
@@ -167,16 +224,22 @@ export function AddStudentToBatchDialog({
   const { enrollments, isLoading } = useLeadEnrollments(
     student?.lead ?? undefined,
   );
-  const inCourse = student
-    ? mine(enrollments, student.id).find(
-        // Still studying it; someone who finished the course enrolls again.
-        (e) =>
-          e.course === batch.course &&
-          (e.status === "confirmed" || e.status === "active"),
-      )
-    : undefined;
-  const alreadyHere =
-    inCourse?.seat_state === "seated" && inCourse.current_batch === batch.id;
+  const ownRows = student ? mine(enrollments, student.id) : [];
+  // Still studying it (the first enrollment, not a repeat seat); someone who
+  // finished the course enrolls again or repeats.
+  const inCourse = ownRows.find(
+    (e) =>
+      e.course === batch.course &&
+      !e.is_repeat &&
+      (e.status === "confirmed" || e.status === "active"),
+  );
+  const alreadyHere = ownRows.some(
+    (e) =>
+      e.course === batch.course &&
+      canSit(e) &&
+      e.seat_state === "seated" &&
+      e.current_batch === batch.id,
+  );
   const seatAction: ApiSeatAction | null = !inCourse
     ? null
     : inCourse.seat_state === "seated"
@@ -241,7 +304,8 @@ export function AddStudentToBatchDialog({
             )}
             {inCourse && !alreadyHere && (
               <p className="text-muted-foreground text-xs">
-                {seatText(inCourse)} · moves here, the fees stay where they are.
+                {seatText(inCourse)}. Move them here, or keep that seat and add
+                a repeat seat here. The fees stay where they are either way.
               </p>
             )}
           </div>
@@ -249,13 +313,18 @@ export function AddStudentToBatchDialog({
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
+            {inCourse && !alreadyHere && student?.lead != null && (
+              <Button variant="outline" onClick={() => setStep("repeat")}>
+                <Repeat /> Repeat here
+              </Button>
+            )}
             <Button
               variant="brand"
               disabled={!student || checking || next == null}
               loading={checking}
               onClick={() => next && setStep(next)}
             >
-              Next
+              {next === "seat" ? "Move here" : "Next"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -279,6 +348,15 @@ export function AddStudentToBatchDialog({
           leadId={student.lead ?? undefined}
           enrollment={inCourse}
           action={seatAction}
+          presetBatch={batch.id}
+          onClose={close}
+        />
+      )}
+      {student && inCourse && (
+        <RepeatDialog
+          leadId={student.lead ?? undefined}
+          enrollment={inCourse}
+          open={open && step === "repeat"}
           presetBatch={batch.id}
           onClose={close}
         />

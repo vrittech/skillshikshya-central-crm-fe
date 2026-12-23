@@ -48,7 +48,6 @@ import { useTeamsLicences } from "@/hooks/use-teams";
 import { openInvoicePdf, useSendInvoices, useStudentInvoices } from "@/hooks/use-invoices";
 import { useLeadEnrollments } from "@/hooks/use-leads";
 import {
-  useDeleteStudent,
   useStudent,
   useStudentDocuments,
 } from "@/hooks/use-students";
@@ -63,6 +62,7 @@ import { EmailComposer } from "../leads/components/email-composer";
 import { TeamsStateBadge } from "../leads/components/teams-licence";
 import { StudentCourses } from "./student-courses";
 import { StudentFormDialog } from "./student-form-dialog";
+import { DeleteStudentDialog } from "./delete-student-dialog";
 
 const STATUS_TONE: Record<ApiStudentStatus, string> = {
   active: "bg-emerald-500/15 text-emerald-700",
@@ -373,7 +373,6 @@ export function StudentDetailSheet({
   const [emailing, setEmailing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const removeStudent = useDeleteStudent();
   const { can } = useRole();
   // The tab, per student: another student opens on Overview.
   const [picked, setPicked] = useState<{ id: number | null; tab: string }>({ id: null, tab: "overview" });
@@ -450,8 +449,8 @@ export function StudentDetailSheet({
                     </Link>
                   </Button>
                 )}
-                {/* Only a student added by hand (no lead) can go; the server checks nothing hangs on it. */}
-                {student.lead == null && hasPerm("student.delete_student") && (
+                {/* Permanent: the student with everything of theirs; the lead stays. */}
+                {hasPerm("student.delete_student") && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -575,33 +574,11 @@ export function StudentDetailSheet({
         </SheetBody>
       </SheetContent>
       <StudentFormDialog open={editing && student != null} student={student} onClose={() => setEditing(false)} />
-      <AlertDialog open={deleting && student != null} onOpenChange={(o) => !o && setDeleting(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {student?.full_name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {student?.student_id} will be removed. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90 text-white"
-              onClick={() =>
-                student &&
-                removeStudent.mutate(student.id, {
-                  onSuccess: () => {
-                    setDeleting(false);
-                    onClose();
-                  },
-                })
-              }
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteStudentDialog
+        student={deleting && student ? student : null}
+        onClose={() => setDeleting(false)}
+        onDeleted={onClose}
+      />
       <PaymentDialog
         open={paying && student?.lead != null}
         onClose={() => setPaying(false)}

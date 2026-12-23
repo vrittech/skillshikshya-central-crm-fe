@@ -1,4 +1,5 @@
 import { ArrowDownUp, ArrowRightLeft, ChevronDown, ChevronLeft, ChevronRight, Download, Mail, Plus, Trash2, Upload } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isOrigin } from "@/lib/lead-origin";
@@ -59,6 +60,7 @@ import { useUsers } from "@/hooks/use-users";
 import { apiErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { leadsService } from "@/services/leads.service";
+import { otjPartnersService } from "@/services/otj.service";
 import type { LeadListItem } from "@/types/leads";
 import type { ApiLeadFileType } from "@/types/leads-api";
 import {
@@ -135,6 +137,12 @@ export default function LeadsPage() {
   const prioritiesQ = useLeadPriorities();
   const coursesQ = useCourses(1, 100, "");
   const usersQ = useUsers(1, 100, "", true);
+  const otjPartnersQ = useQuery({
+    queryKey: ["otj", "partners", "options"],
+    queryFn: () => otjPartnersService.list({ page_size: 100 }),
+    enabled: can("otj.partners.view"),
+    staleTime: 5 * 60 * 1000,
+  });
 
   const options: LeadFilterOptions = useMemo(
     () => ({
@@ -143,8 +151,9 @@ export default function LeadsPage() {
       priorities: (prioritiesQ.data?.results ?? []).map((p) => ({ value: String(p.id), label: p.name })),
       courses: (coursesQ.data?.results ?? []).map((c) => ({ value: String(c.id), label: c.name })),
       counselors: (usersQ.data?.results ?? []).map((u) => ({ value: String(u.id), label: u.name })),
+      otjPartners: (otjPartnersQ.data?.results ?? []).map((p) => ({ value: String(p.id), label: p.name })),
     }),
-    [statusesQ.data, sourcesQ.data, prioritiesQ.data, coursesQ.data, usersQ.data],
+    [statusesQ.data, sourcesQ.data, prioritiesQ.data, coursesQ.data, usersQ.data, otjPartnersQ.data],
   );
 
   // Responded: the Last activity column shows the last call or the last other change.

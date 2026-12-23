@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CopyText } from "@/components/copy-text";
 import { OriginBadge } from "@/components/origin-badge";
+import { JoinBadge } from "@/components/join-badge";
 import { SourceIcon } from "@/components/source-icon";
 import { RowPresence } from "@/components/live/presence";
 import { useAssignLead, useBringBack } from "@/hooks/use-leads";
@@ -375,6 +376,17 @@ function AsideRow({
           <span className="text-muted-foreground text-sm">{lead.email ?? "—"}</span>
         )}
         {found && <SecondaryFound phone={found} />}
+        {lead.joinType && lead.joinType !== "normal" && (
+          <div className="mt-1 flex max-w-[16rem] min-w-0 items-center gap-1.5">
+            <JoinBadge joinType={lead.joinType} />
+            {lead.joinType === "otj" && lead.otjPartnerName && (
+              <span className="text-muted-foreground truncate text-xs" title={`${lead.otjPartnerName} · ${lead.otjBatchName ?? ""}`}>
+                {lead.otjPartnerName}
+                {lead.otjBatchName ? ` · ${lead.otjBatchName}` : ""}
+              </span>
+            )}
+          </div>
+        )}
       </TableCell>
       <TableCell>
         <Arrived at={lead.createdAt} />

@@ -26,6 +26,92 @@ import {
 import { formatNPR } from "@/lib/leads-format";
 import type { ReportBaseParams } from "@/types/reports-api";
 
+/** "2026-11" → "Nov 2026". */
+function monthLabel(m: string) {
+  const [y, mo] = m.split("-").map(Number);
+  return new Date(y, (mo || 1) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+/** Stacked bars per month: student payments, then OTJ (partner) payments. */
+function MonthlyRevenue({
+  rows,
+}: {
+  rows: { month: string; collected: string; otj_collected: string; total_with_otj: string }[];
+}) {
+  const max = Math.max(1, ...rows.map((r) => Number(r.total_with_otj)));
+  const [table, setTable] = useState(false);
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="text-muted-foreground flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="bg-brand size-2.5 rounded-sm" /> Students
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm bg-[#ea580c]" /> OTJ (partners)
+          </span>
+        </div>
+        <Button size="sm" variant="ghost" className="h-7" onClick={() => setTable((t) => !t)}>
+          {table ? "Show bars" : "Show table"}
+        </Button>
+      </div>
+      {table ? (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Month</TableHead>
+              <TableHead className="text-right">Students</TableHead>
+              <TableHead className="text-right">OTJ</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.month}>
+                <TableCell>{monthLabel(r.month)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatNPR(Number(r.collected))}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatNPR(Number(r.otj_collected))}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {formatNPR(Number(r.total_with_otj))}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <ul className="grid gap-2.5">
+          {rows.map((r) => {
+            const students = Number(r.collected);
+            const otj = Number(r.otj_collected);
+            return (
+              <li key={r.month} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 text-sm">
+                <span className="text-muted-foreground">{monthLabel(r.month)}</span>
+                <div className="flex h-3 gap-0.5">
+                  {students > 0 && (
+                    <div
+                      className="bg-brand h-full rounded-l-[4px] last:rounded-r-[4px]"
+                      style={{ width: `${(students / max) * 100}%` }}
+                      title={`Students: ${formatNPR(students)}`}
+                    />
+                  )}
+                  {otj > 0 && (
+                    <div
+                      className="h-full rounded-r-[4px] bg-[#ea580c] first:rounded-l-[4px]"
+                      style={{ width: `${(otj / max) * 100}%` }}
+                      title={`OTJ: ${formatNPR(otj)}`}
+                    />
+                  )}
+                </div>
+                <span className="font-medium tabular-nums">{formatNPR(Number(r.total_with_otj))}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function pct(part: number, whole: number) {
   return whole ? Math.round((part / whole) * 100) : 0;
 }
@@ -279,6 +365,24 @@ export default function ReportsPage() {
               </CardContent>
             </Card>
           </div>
+
+          {revenue.data?.by_month && revenue.data.by_month.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Collected by month</CardTitle>
+                <CardDescription>
+                  Students {formatNPR(Number(revenue.data.summary.total_collected))}
+                  {revenue.data.summary.otj_collected != null &&
+                    ` · OTJ ${formatNPR(Number(revenue.data.summary.otj_collected))}`}
+                  {Number(revenue.data.summary.otj_outstanding ?? 0) > 0 &&
+                    ` · partners still owe ${formatNPR(Number(revenue.data.summary.otj_outstanding))}`}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <MonthlyRevenue rows={revenue.data.by_month} />
+              </CardContent>
+            </Card>
+          )}
 
           {/* Enrollments */}
           <div className="grid gap-4 lg:grid-cols-3">

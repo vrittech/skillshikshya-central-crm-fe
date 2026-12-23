@@ -25,6 +25,7 @@ const KINDS: { value: ApiTimelineKind; label: string }[] = [
   { value: "voice_note", label: "Voice notes" },
   { value: "enrollment", label: "Enrollments" },
   { value: "batch", label: "Batches" },
+  { value: "otj", label: "OTJ" },
   { value: "money", label: "Money" },
   { value: "teams", label: "Teams" },
   { value: "reminder", label: "Reminders" },

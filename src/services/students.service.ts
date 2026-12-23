@@ -6,6 +6,7 @@ import type {
   ApiEnrollmentPayload,
   ApiFirstPayment,
   ApiStudent,
+  ApiStudentDeleteCheck,
   ApiStudentDocument,
   ApiStudentPayload,
 } from "@/types/leads-api";
@@ -44,8 +45,14 @@ export const studentsService = {
     const { data } = await api.patch<ApiStudent>(`/students/${id}/`, payload);
     return data;
   },
+  /** Permanent: the student with every enrollment, payment, invoice, certificate and document. The lead stays. */
   async remove(id: number) {
     await api.delete(`/students/${id}/`);
+  },
+  /** What deleting the student would remove, for the warning before it. */
+  async deleteCheck(id: number) {
+    const { data } = await api.get<ApiStudentDeleteCheck>(`/students/${id}/delete-check/`);
+    return data;
   },
   /**
    * Put the student in a course and batch: the lead's Enroll on the student's

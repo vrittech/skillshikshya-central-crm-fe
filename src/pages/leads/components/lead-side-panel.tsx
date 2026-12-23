@@ -57,6 +57,9 @@ import { PARKED_LABEL } from "@/lib/lead-parked";
 import { cn } from "@/lib/utils";
 import { CompleteFollowUpDialog } from "@/pages/follow-ups/complete-follow-up-dialog";
 import { FollowUpOwnerButton } from "@/pages/follow-ups/follow-up-owner-button";
+import { Segmented } from "@/components/segmented";
+import { JOIN_LABEL, JOIN_TYPES } from "@/lib/join-type";
+import type { JoinType } from "@/types";
 import { RecentActivity } from "./lead-activity";
 import type { LeadAction } from "./lead-action-dialogs";
 import { PriorityBadge, StatusBadge, TagBadges } from "./lead-badges";
@@ -74,6 +77,21 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <span className="text-muted-foreground shrink-0">{label}</span>
       <span className="min-w-0 text-right font-medium break-words">{children}</span>
     </div>
+  );
+}
+
+/** Normal, JRP or OTJ, changed right here. The listed fee of a new enrollment follows it. */
+function JoinsAsControl({ leadId, joinType, canEdit }: { leadId: number; joinType: JoinType; canEdit: boolean }) {
+  const update = useUpdateLead();
+  if (!canEdit) return <>{JOIN_LABEL[joinType]}</>;
+  return (
+    <Segmented
+      label="Joins as"
+      options={JOIN_TYPES.map((j) => ({ value: j.value, label: j.label, title: j.hint }))}
+      value={joinType}
+      disabled={update.isPending}
+      onChange={(v) => update.mutate({ id: leadId, payload: { join_type: v } })}
+    />
   );
 }
 
@@ -439,6 +457,20 @@ export function LeadSidePanel({
                 <Heading>Details</Heading>
                 <div className="divide-y rounded-lg border px-3">
                   <Row label="Course">{course ?? "—"}</Row>
+                  {lead.apiId != null && (
+                    <Row label="Joins as">
+                      <JoinsAsControl
+                        leadId={lead.apiId}
+                        joinType={lead.joinType ?? "normal"}
+                        canEdit={can("leads.edit")}
+                      />
+                    </Row>
+                  )}
+                  {!!lead.otj?.length && (
+                    <Row label="OTJ batch">
+                      {lead.otj[0].partner_name} · {lead.otj[0].otj_batch_name}
+                    </Row>
+                  )}
                   <Row label="Source">{lead.sourceName ?? "—"}</Row>
                   {lead.campaign && <Row label="Campaign">{lead.campaign}</Row>}
                   <Row label="Assigned to">

@@ -7,6 +7,8 @@
  * optional so the client is forward-compatible when they ship.
  */
 
+import type { EnrollmentMoney, JoinType } from "@/types";
+
 /* ------------------------------------------------------------- config lookups */
 
 export interface ApiLeadSource {
@@ -98,10 +100,25 @@ export interface ApiPrimaryCourse {
 /** Where a lead came from (apps/lead/origin.py). */
 export type ApiLeadOrigin = "walk_in" | "counseling" | "social" | "website" | "other";
 
+/** One OTJ batch a lead is in, newest first on the lead. */
+export interface ApiLeadOtj {
+  member: number;
+  otj_batch: number;
+  otj_batch_name: string;
+  partner: number;
+  partner_name: string;
+  fee: string;
+}
+
 export interface ApiLead {
   id: number;
   /** Where the lead came from: Walk-in, Online counseling, Social, Website or Other. */
   origin?: ApiLeadOrigin;
+  /** Joins as Normal (default), JRP or OTJ: the listed fee follows it. */
+  join_type?: JoinType;
+  join_type_display?: string;
+  /** The OTJ batches the lead is in, newest first; empty for leads that aren't OTJ. */
+  otj?: ApiLeadOtj[];
   /** Future — see lead-additional.md §6. */
   reference_number?: string | null;
   /** Blank when only a username or phone was given. */
@@ -238,6 +255,8 @@ export interface ApiLeadPayload {
   /** B2B: the organization's sector and website. */
   sector?: number | null;
   website?: string;
+  /** Normal, JRP or OTJ. */
+  join_type?: JoinType;
 }
 
 /* ----------------------------------------------------------- nested records */
@@ -523,11 +542,107 @@ export interface ApiEnrollment {
   sold_by_name?: string | null;
   /** The day of the sale. */
   confirmed_at?: string | null;
+  /** Normal, JRP or OTJ; fixed once confirmed (Change course changes it). */
+  join_type?: JoinType;
+  join_type_display?: string;
+  /** A repeat seat: the same course again in another batch, with no fee of its own. */
+  is_repeat?: boolean;
+  /** Repeat seat only: the first enrollment, which holds the money. */
+  repeat_of?: number | null;
+  repeat_of_batch_name?: string | null;
+  /** On a first enrollment: its live repeat seats. */
+  repeats?: ApiRepeatSeat[];
+  /** Made by Change course: the old enrollment. */
+  changed_from?: number | null;
+  changed_from_course_name?: string | null;
+  /** On an old enrollment: the one Change course made, or null. */
+  changed_to?: { id: number; course: number; course_name: string } | null;
+  /** Paid on the earlier course and counted here (already in remaining_amount). */
+  credits_total?: string;
+  /** On the old enrollment: the part of its fee dropped when the student left. */
+  moved_out_total?: string;
+  /** OTJ enrollment: the partner and OTJ batch, else null. */
+  otj?: { member: number; otj_batch: number; otj_batch_name: string; partner: number; partner_name: string } | null;
   created_by?: number | null;
   created_by_name?: string;
   updated_by?: number | null;
   created_at?: string;
   updated_at?: string;
+}
+
+/** GET /students/{id}/delete-check/: what deleting the student removes. */
+export interface ApiStudentDeleteCheck {
+  student: number;
+  name: string;
+  enrollments: number;
+  payments: number;
+  invoices: number;
+  money_entries: number;
+  certificates: number;
+  placements: number;
+  documents: number;
+}
+
+export interface ApiRepeatSeat {
+  id: number;
+  batch: number | null;
+  batch_name: string | null;
+  status: ApiEnrollmentStatus;
+}
+
+/** GET /leads/{lead}/enrollments/course-check/?course=: does the person take this course already? */
+export interface ApiCourseCheck {
+  course: number;
+  /** "repeat": add a repeat seat on enrollments[0]; "new": the normal convert. */
+  suggest: "repeat" | "new";
+  enrollments: {
+    id: number;
+    status: ApiEnrollmentStatus;
+    join_type: JoinType;
+    batch: number | null;
+    batch_name: string | null;
+    current_batch: number | null;
+    current_batch_name: string | null;
+    money: EnrollmentMoney;
+  }[];
+}
+
+/** POST …/enrollments/{id}/repeat/ */
+export interface ApiRepeatBody {
+  batch: number;
+  shift?: number | null;
+  reason?: string;
+  started_on?: string | null;
+}
+
+/** GET …/enrollments/{id}/change-course-preview/: what Change course would do with the money. */
+export interface ApiChangeCoursePreview {
+  join_type: JoinType;
+  old_fee: string;
+  paid: string;
+  listed: string;
+  standard_discount: string;
+  additional_discount: string;
+  net: string;
+  credit: string;
+  left_to_pay: string;
+  moved_out: string;
+  extra_on_old: string;
+}
+
+export interface ApiChangeCourseParams {
+  course: number;
+  join_type?: JoinType;
+  standard_discount?: string;
+  additional_discount?: string;
+}
+
+/** POST …/enrollments/{id}/change-course/ */
+export interface ApiChangeCourseBody extends ApiChangeCourseParams {
+  batch?: number | null;
+  shift?: number | null;
+  due_dates?: ApiDuePart[];
+  reason: string;
 }
 
 export type ApiSeatState = "seated" | "paused" | "none";
@@ -619,6 +734,8 @@ export interface ApiEnrollmentPayload {
   remarks?: string | null;
   /** The agent the sale counts for; while pending only. */
   sold_by?: number | null;
+  /** Normal, JRP or OTJ; left out, the lead's own. */
+  join_type?: JoinType;
 }
 
 /** Query params for GET /api/leads/{lead}/enrollments/. */
@@ -633,6 +750,10 @@ export interface EnrollmentListParams {
   ordering?: string;
   page?: number;
   page_size?: number;
+  join_type?: JoinType;
+  /** Comma-separated, e.g. "jrp,otj". */
+  join_type__in?: string;
+  is_repeat?: boolean;
 }
 
 export type ApiPaymentStatus = "pending" | "successful" | "failed" | "refunded" | "voided";
@@ -676,16 +797,21 @@ export interface ApiPayment {
   created_at?: string;
 }
 
+/** The money entries that can be added by hand. */
 export type ApiAdjustmentKind = "extra_charge" | "discount" | "write_off" | "refund";
 
 /** A money entry on an enrollment besides payments. Only ever added, always with a reason. */
 export interface ApiAdjustment {
   id: number;
   enrollment: number;
-  kind: ApiAdjustmentKind;
+  /** credit ("Paid on earlier course") and moved_out ("Moved to another course") come from Change course. */
+  kind: ApiAdjustmentKind | "credit" | "moved_out";
   kind_display: string;
   amount: string;
   reason: string;
+  /** Change course entries: the other enrollment and its course. */
+  linked_enrollment?: number | null;
+  linked_course_name?: string | null;
   created_by: number;
   created_by_name: string | null;
   created_at: string;
@@ -706,6 +832,7 @@ export type ApiHistoryAction =
   | "refund"
   | "write_off"
   | "void_payment"
+  | "delete_payment"
   | "change_account"
   | "cancel_invoice"
   | "change_due_dates"
@@ -1169,7 +1296,9 @@ export type ApiTimelineKind =
   /** B2B: a training sold to the organization. */
   | "training"
   /** A Bucket list task linked to the lead: added, done. */
-  | "task";
+  | "task"
+  /** Added to or removed from an OTJ batch, its fee, its course seat. */
+  | "otj";
 
 /** One row of a lead's full history (GET /leads/{id}/timeline/). */
 export interface ApiTimelineItem {

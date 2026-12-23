@@ -19,6 +19,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RepeatBadge } from "@/components/join-badge";
+import { Segmented } from "@/components/segmented";
+import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import { ShiftChips } from "@/components/shift-chips";
 import { needsShift } from "@/lib/shifts";
@@ -27,11 +30,17 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import {
   useAddEnrollment,
+  useAddRepeat,
+  useApiLead,
   useConfirmEnrollment,
+  useCourseCheck,
   useEnroll,
   useLeadEnrollments,
   useUpdateEnrollment,
 } from "@/hooks/use-leads";
+import { JOIN_TYPES, listedFeeFor } from "@/lib/join-type";
+import { CourseFormDialog } from "@/pages/courses/course-form-dialog";
+import type { JoinType } from "@/types";
 import { addMonths, partsAreValid, splitEvenly } from "@/lib/due-dates";
 import { formatNPR } from "@/lib/leads-format";
 import { batchOption, localToday, takesNoOne } from "@/lib/seats";
@@ -72,9 +81,11 @@ interface EnrollDialogProps {
 }
 
 /**
- * Convert to student in one step: course, batch, fee less one discount, and
- * the first payment. Confirm makes the lead a student. Someone who can't take
- * payments saves it as pending, and someone who can confirms it here later.
+ * Convert to student in one step: joins as (Normal, JRP, OTJ), course, batch,
+ * fee less one discount, and the first payment. Confirm makes the lead a
+ * student. Someone who can't take payments saves it as pending, and someone
+ * who can confirms it here later. OTJ takes no payment (the partner pays), and
+ * someone already in the course gets a repeat seat instead of a new fee.
  */
 export function EnrollDialog(props: EnrollDialogProps) {
   return (
@@ -87,9 +98,11 @@ export function EnrollDialog(props: EnrollDialogProps) {
 function EnrollBody(props: EnrollDialogProps) {
   const lookUp = props.usePending && !props.enrollment ? props.leadId : undefined;
   const { enrollments, isLoading } = useLeadEnrollments(lookUp, { status: "pending" });
+  // The lead's join type (Normal, JRP, OTJ) and OTJ batch preselect the form.
+  const leadQ = useApiLead(props.leadId);
   // Chosen once: a refresh after a save must not swap the form under the user.
   const chosen = useRef<ApiEnrollment | null | undefined>(undefined);
-  if (lookUp != null && isLoading) {
+  if ((lookUp != null && isLoading) || (props.leadId != null && leadQ.isLoading)) {
     return (
       <>
         <DialogHeader>
@@ -108,6 +121,9 @@ function EnrollBody(props: EnrollDialogProps) {
   return <EnrollForm key={pending?.id ?? "new"} {...props} pending={pending} />;
 }
 
+/** Statuses a repeat seat can be added on. */
+const REPEATABLE = new Set(["confirmed", "active", "completed"]);
+
 function EnrollForm({
   pending,
   leadId: presetLead,
@@ -123,6 +139,7 @@ function EnrollForm({
   onDone,
 }: EnrollDialogProps & { pending: ApiEnrollment | null }) {
   const { can } = useRole();
+  const { hasPerm } = useAuth();
   const canCreate = can("enrollment.create");
   const canManage = can("enrollment.manage");
   const canPay = can("payment.record");
@@ -133,6 +150,8 @@ function EnrollForm({
   const [leadSearch, setLeadSearch] = useState("");
   const leadOptionsQ = useLeadOptions(pickLead ? leadSearch : "");
   const leadId = presetLead ?? pending?.lead ?? (pickedLead ? Number(pickedLead) : undefined);
+  const leadQ = useApiLead(leadId);
+  const apiLead = leadQ.data?.id === leadId ? leadQ.data : undefined;
 
   // Course and batch (fixed on a pending enrollment)
   const coursesQ = useCourses(1, 100, "");
@@ -140,6 +159,7 @@ function EnrollForm({
   const [course, setCourse] = useState<number | undefined>(
     pending?.course ?? courseId ?? primaryCourseId ?? undefined,
   );
+  const courseObj = courses.find((c) => c.id === course);
   const [batch, setBatch] = useState<number | undefined>(pending?.batch ?? batchId ?? undefined);
   const batchesQ = useCourseBatches(
     { course, page_size: 100, is_active: true, status: ["upcoming", "running"] },
@@ -153,12 +173,34 @@ function EnrollForm({
   const shiftBatch = pending ? pendingBatchQ.data : chosenBatch;
   const shiftMissing = needsShift(shiftBatch) && !shift;
 
+  // Already takes this course: a repeat seat instead of a new paid enrollment.
+  const checkQ = useCourseCheck(!pending && leadId != null ? leadId : undefined, course);
+  const check = checkQ.data;
+  const repeatOf =
+    check && check.course === course && check.suggest === "repeat"
+      ? (check.enrollments.find((e) => REPEATABLE.has(e.status)) ?? check.enrollments[0])
+      : undefined;
+  const isRepeat = !!repeatOf;
+  const checking = !pending && leadId != null && course != null && checkQ.isLoading;
+  const hasSeatHere = (id: number) => !!repeatOf && (repeatOf.batch === id || repeatOf.current_batch === id);
+
+  // Joins as: picked here, else the pending enrollment's, else the lead's own.
+  const [joinPick, setJoinPick] = useState<JoinType | null>(pending?.join_type ?? null);
+  const joinType: JoinType = joinPick ?? apiLead?.join_type ?? "normal";
+  const isOtj = joinType === "otj";
+  const otjPlace = pending?.otj ?? apiLead?.otj?.[0] ?? null;
+  const otjMissing = isOtj && !otjPlace;
+  const listedForType = listedFeeFor(courseObj, joinType);
+  const jrpMissing = joinType === "jrp" && course != null && courseObj != null && listedForType == null;
+  const [coursePriceOpen, setCoursePriceOpen] = useState(false);
+
   // The price: listed fee less one discount
-  const listed = pending ? Number(pending.listed_fee) : Number(courses.find((c) => c.id === course)?.full_amount ?? 0);
+  const sameAsPending = !!pending && joinType === (pending.join_type ?? "normal");
+  const listed = sameAsPending ? Number(pending.listed_fee) : (listedForType ?? 0);
   const priceOpen = !pending || Number(pending.total_paid ?? 0) === 0;
   const savedDiscount = pending ? round(Number(pending.listed_fee) - Number(pending.agreed_amount)) : 0;
   const [discount, setDiscount] = useState(savedDiscount ? String(savedDiscount) : "");
-  const discountN = Number(discount || 0);
+  const discountN = isOtj ? 0 : Number(discount || 0);
   const discountError = !priceOpen
     ? null
     : discountN < 0
@@ -171,11 +213,12 @@ function EnrollForm({
   // What is paid so far (a pending enrollment may have a payment already)
   const netPaid = pending ? Number(pending.total_paid ?? 0) - Number(pending.refunds_total ?? 0) : 0;
   const settled = pending ? Number(pending.discounts_total ?? 0) + Number(pending.write_offs_total ?? 0) : 0;
-  const needsPayment = total - Number(pending?.discounts_total ?? 0) > 0 && netPaid <= 0;
+  // OTJ: the partner pays, so nothing is paid here and Confirm needs no payment.
+  const needsPayment = !isOtj && total - Number(pending?.discounts_total ?? 0) > 0 && netPaid <= 0;
   const canConfirm = pending ? canManage : canCreate && canManage;
   const takesPayment = needsPayment && canPay && canConfirm;
   // Someone who can't take money saves the enrollment as pending.
-  const saveOnly = !pending && canCreate && (!canConfirm || (needsPayment && !takesPayment));
+  const saveOnly = !isRepeat && !pending && canCreate && (!canConfirm || (needsPayment && !takesPayment));
 
   // The first payment
   const [amount, setAmount] = useState("");
@@ -202,25 +245,36 @@ function EnrollForm({
   useEffect(() => {
     setParts((prev) => (prev.length ? splitEvenly(balance, prev.length, prev[0].due_on) : prev));
   }, [balance]);
-  const showDue = !saveOnly && total > 0 && balance > 0;
+  const showDue = !isOtj && !saveOnly && total > 0 && balance > 0;
   const dueParts: ApiDuePart[] = showDue ? (split ? parts : [{ due_on: dueOn, amount: String(balance) }]) : [];
   const dueOk = !showDue || (split ? partsAreValid(parts, balance) : !!dueOn);
 
-  const blocked = pending ? !canManage || (needsPayment && !takesPayment) : !canCreate;
+  const blocked = isRepeat
+    ? !canManage
+    : pending
+      ? !canManage || (needsPayment && !takesPayment)
+      : !canCreate;
   const person = leadId != null || studentId != null;
-  const valid =
-    person &&
-    course != null &&
-    !discountError &&
-    !blocked &&
-    !shiftMissing &&
-    (saveOnly || ((!takesPayment || (amountN > 0 && !amountError && account != null)) && dueOk));
+  const repeatValid = batch != null && !hasSeatHere(batch) && !(chosenBatch && takesNoOne(chosenBatch));
+  const valid = isRepeat
+    ? person && course != null && !blocked && !shiftMissing && repeatValid
+    : person &&
+      course != null &&
+      !checking &&
+      !discountError &&
+      !jrpMissing &&
+      !otjMissing &&
+      !blocked &&
+      !shiftMissing &&
+      (saveOnly || ((!takesPayment || (amountN > 0 && !amountError && account != null)) && dueOk));
 
   const enroll = useEnroll(leadId, studentId);
   const addEnrollment = useAddEnrollment(leadId, studentId);
   const update = useUpdateEnrollment(leadId);
   const confirm = useConfirmEnrollment();
-  const saving = enroll.isPending || addEnrollment.isPending || update.isPending || confirm.isPending;
+  const addRepeat = useAddRepeat(leadId);
+  const saving =
+    enroll.isPending || addEnrollment.isPending || update.isPending || confirm.isPending || addRepeat.isPending;
 
   function done() {
     onClose();
@@ -229,7 +283,20 @@ function EnrollForm({
 
   async function submit() {
     if (!valid) return;
-    const price = { standard_discount: String(discountN), additional_discount: "0", agreed_amount: String(total) };
+    if (isRepeat && repeatOf && batch != null) {
+      addRepeat.mutate(
+        {
+          id: repeatOf.id,
+          body: { batch, ...(shift ? { shift: Number(shift) } : {}), started_on: localToday() },
+        },
+        { onSuccess: done },
+      );
+      return;
+    }
+    // OTJ: the fee is 0 and the server sets it; Normal and JRP send the price worked out here.
+    const price = isOtj
+      ? {}
+      : { standard_discount: String(discountN), additional_discount: "0", agreed_amount: String(total) };
     const firstPayment =
       takesPayment && account != null
         ? { amount: String(amountN), account, transaction_reference: reference.trim() || undefined }
@@ -241,6 +308,7 @@ function EnrollForm({
         batch: batch ?? null,
         ...(shift ? { shift: Number(shift) } : {}),
         enrollment_date: localToday(),
+        join_type: joinType,
         ...price,
       };
       if (saveOnly) addEnrollment.mutate(payload, { onSuccess: done });
@@ -248,12 +316,14 @@ function EnrollForm({
       return;
     }
     const shiftChanged = shift !== "" && Number(shift) !== (pending.shift ?? null);
-    if ((priceOpen && discountN !== savedDiscount) || shiftChanged) {
+    const joinChanged = joinType !== (pending.join_type ?? "normal");
+    const priceChanged = priceOpen && (discountN !== savedDiscount || joinChanged);
+    if (priceChanged || shiftChanged) {
       try {
         await update.mutateAsync({
           id: pending.id,
           payload: {
-            ...(priceOpen && discountN !== savedDiscount ? price : {}),
+            ...(priceChanged ? { ...price, ...(joinChanged ? { join_type: joinType } : {}) } : {}),
             ...(shiftChanged ? { shift: Number(shift) } : {}),
           },
         });
@@ -294,6 +364,31 @@ function EnrollForm({
           </div>
         )}
 
+        {!isRepeat && (
+          <div className="grid gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label>Joins as</Label>
+              <Segmented
+                label="Joins as"
+                options={JOIN_TYPES.map((j) => ({ value: j.value, label: j.label, title: j.hint }))}
+                value={joinType}
+                onChange={setJoinPick}
+                disabled={!!pending && !priceOpen}
+              />
+            </div>
+            {isOtj &&
+              (otjPlace ? (
+                <p className="text-muted-foreground text-xs">
+                  <span className="text-foreground font-medium">{otjPlace.partner_name}</span> ·{" "}
+                  {otjPlace.otj_batch_name}. The partner pays, so no payment is taken here. The batch can be picked
+                  later.
+                </p>
+              ) : (
+                <FieldError>Add them to a partner&apos;s OTJ batch first (OTJ page).</FieldError>
+              ))}
+          </div>
+        )}
+
         {!pending && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid min-w-0 gap-2">
@@ -320,7 +415,9 @@ function EnrollForm({
               </Select>
             </div>
             <div className="grid min-w-0 gap-2">
-              <Label htmlFor="enroll-batch">Batch</Label>
+              <Label htmlFor="enroll-batch" required={isRepeat}>
+                Batch
+              </Label>
               <Select
                 value={batch != null ? String(batch) : undefined}
                 onValueChange={(v) => {
@@ -334,8 +431,9 @@ function EnrollForm({
                 </SelectTrigger>
                 <SelectContent>
                   {batches.map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)} disabled={takesNoOne(b)}>
+                    <SelectItem key={b.id} value={String(b.id)} disabled={takesNoOne(b) || (isRepeat && hasSeatHere(b.id))}>
                       {batchOption(b)}
+                      {isRepeat && hasSeatHere(b.id) ? " · their batch" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -343,45 +441,85 @@ function EnrollForm({
               {chosenBatch && takesNoOne(chosenBatch) && (
                 <FieldError>{chosenBatch.capacity == null ? "This batch has no seats set." : "This batch is full."}</FieldError>
               )}
+              {isRepeat && batch != null && hasSeatHere(batch) && (
+                <FieldError>They are in this batch already. Pick another batch.</FieldError>
+              )}
+              {isOtj && !isRepeat && batch == null && course != null && (
+                <p className="text-muted-foreground text-xs">Optional: an OTJ student can be placed later.</p>
+              )}
             </div>
           </div>
         )}
         <ShiftChips batch={shiftBatch} value={shift} onChange={setShift} />
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor="enroll-fee">Listed fee</Label>
-            <Input id="enroll-fee" value={formatNPR(listed)} readOnly disabled />
+        {isRepeat && repeatOf ? (
+          <div className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <RepeatBadge /> Already a student of {courseObj?.name ?? "this course"}
+            </p>
+            <p className="text-muted-foreground mt-1">
+              Added as a repeat seat: no new fee. Payments stay on{" "}
+              <span className="text-foreground font-medium">{repeatOf.batch_name ?? "their first batch"}</span>
+              {Number(repeatOf.money.due) > 0
+                ? `, where ${formatNPR(Number(repeatOf.money.due))} is still due.`
+                : ", which is paid in full."}
+            </p>
+            {!canManage && <FieldError>You can&apos;t add repeat seats.</FieldError>}
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="enroll-discount">Discount</Label>
-            <Input
-              id="enroll-discount"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              placeholder="0"
-              value={discount}
-              disabled={!priceOpen}
-              onChange={(e) => setDiscount(e.target.value)}
-            />
-            <FieldError>{discountError}</FieldError>
-          </div>
-        </div>
+        ) : (
+          <>
+            {!isOtj && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="enroll-fee">
+                    Listed fee{joinType === "jrp" ? " (JRP price)" : ""}
+                  </Label>
+                  <Input id="enroll-fee" value={jrpMissing ? "—" : formatNPR(listed)} readOnly disabled />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="enroll-discount">Discount</Label>
+                  <Input
+                    id="enroll-discount"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    placeholder="0"
+                    value={discount}
+                    disabled={!priceOpen || jrpMissing}
+                    onChange={(e) => setDiscount(e.target.value)}
+                  />
+                  <FieldError>{discountError}</FieldError>
+                </div>
+              </div>
+            )}
+            {jrpMissing && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <span>This course has no JRP price.</span>
+                {hasPerm("course.change_course") && courseObj && (
+                  <Button size="sm" variant="outline" onClick={() => setCoursePriceOpen(true)}>
+                    Set JRP price
+                  </Button>
+                )}
+              </div>
+            )}
 
-        <div className="bg-muted/60 flex items-baseline justify-between gap-3 rounded-lg px-3 py-2.5">
-          <span className="text-muted-foreground text-sm">Total to receive</span>
-          <span className="font-headline text-xl font-semibold tabular-nums">{formatNPR(total)}</span>
-        </div>
+            <div className="bg-muted/60 flex items-baseline justify-between gap-3 rounded-lg px-3 py-2.5">
+              <span className="text-muted-foreground text-sm">{isOtj ? "Student pays" : "Total to receive"}</span>
+              <span className="font-headline text-xl font-semibold tabular-nums">
+                {isOtj ? "Paid by partner" : formatNPR(total)}
+              </span>
+            </div>
+          </>
+        )}
 
-        {pending && netPaid > 0 && (
+        {!isRepeat && pending && netPaid > 0 && (
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Paid</span>
             <span className="font-semibold tabular-nums">{formatNPR(netPaid)}</span>
           </div>
         )}
 
-        {takesPayment && (
+        {!isRepeat && takesPayment && (
           <div className="grid gap-3">
             <p className="text-sm font-semibold">Payment now</p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -420,9 +558,10 @@ function EnrollForm({
           </div>
         )}
 
-        {pending && needsPayment && !takesPayment && <FieldError>Record a payment first.</FieldError>}
+        {!isRepeat && pending && needsPayment && !takesPayment && <FieldError>Record a payment first.</FieldError>}
 
-        {showDue &&
+        {!isRepeat &&
+          showDue &&
           (split ? (
             <div className="grid gap-2 border-t pt-3">
               <DuePartsEditor total={balance} parts={parts} onChange={setParts} />
@@ -465,9 +604,13 @@ function EnrollForm({
           Cancel
         </Button>
         <Button variant="brand" loading={saving} disabled={!valid || saving} onClick={() => void submit()}>
-          {saveOnly ? "Save" : "Confirm"}
+          {isRepeat ? "Add as repeat" : saveOnly ? "Save" : "Confirm"}
         </Button>
       </DialogFooter>
+
+      {courseObj && (
+        <CourseFormDialog open={coursePriceOpen} onOpenChange={setCoursePriceOpen} course={courseObj} />
+      )}
     </>
   );
 }

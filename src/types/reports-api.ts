@@ -114,12 +114,21 @@ export interface LeadTrendParams extends ReportBaseParams {
 export interface RevenueReport {
   date_range: ReportDateRange;
   summary: {
+    /** Student payments less refunds: the Without OTJ figure. */
     total_collected: string;
+    /** Partner (OTJ) payments in the range, voided ones left out. */
+    otj_collected?: string;
+    /** The With OTJ figure. */
+    total_collected_with_otj?: string;
     outstanding_to_collect: string;
+    /** What partners still owe now, whatever the range. */
+    otj_outstanding?: string;
     successful_payments: number;
   };
   /** By account; a payment from before accounts counts under its method's name. */
   by_payment_method: { account_name: string; amount: string; count: number }[];
+  /** Month by month ("2026-11"): student payments, OTJ payments and both. */
+  by_month?: { month: string; collected: string; otj_collected: string; total_with_otj: string }[];
 }
 
 /* ------------------------------------------------------------ enrollments */

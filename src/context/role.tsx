@@ -74,7 +74,23 @@ export type Capability =
   | "expenses.view"
   | "expenses.add"
   | "expenses.edit"
-  | "expenses.delete";
+  | "expenses.delete"
+  // OTJ: partners, their OTJ batches, members and partner payments.
+  | "otj.partners.view"
+  | "otj.partners.add"
+  | "otj.partners.edit"
+  | "otj.partners.delete"
+  | "otj.batches.view"
+  | "otj.batches.add"
+  | "otj.batches.edit"
+  | "otj.batches.delete"
+  | "otj.members.view"
+  | "otj.members.add"
+  | "otj.members.edit"
+  | "otj.members.delete"
+  | "otj.payments.view"
+  | "otj.payments.add"
+  | "otj.payments.void";
 
 /**
  * The server permission each capability follows. "staff" means staff
@@ -147,6 +163,22 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "expenses.add": "lead.add_expense",
   "expenses.edit": "lead.change_expense",
   "expenses.delete": "lead.delete_expense",
+  "otj.partners.view": "otj.view_partner",
+  "otj.partners.add": "otj.add_partner",
+  "otj.partners.edit": "otj.change_partner",
+  "otj.partners.delete": "otj.delete_partner",
+  "otj.batches.view": "otj.view_otjbatch",
+  "otj.batches.add": "otj.add_otjbatch",
+  "otj.batches.edit": "otj.change_otjbatch",
+  "otj.batches.delete": "otj.delete_otjbatch",
+  "otj.members.view": "otj.view_otjmember",
+  "otj.members.add": "otj.add_otjmember",
+  // Assign / Not assigned also need lead.change_enrollment (enrollment.manage).
+  "otj.members.edit": "otj.change_otjmember",
+  "otj.members.delete": "otj.delete_otjmember",
+  "otj.payments.view": "otj.view_otjpayment",
+  "otj.payments.add": "otj.add_otjpayment",
+  "otj.payments.void": "otj.change_otjpayment",
 };
 
 interface RoleState {

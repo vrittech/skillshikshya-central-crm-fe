@@ -1,15 +1,17 @@
-import { ArrowLeftRight, Ban, Check, FileText } from "lucide-react";
+import { ArrowLeftRight, Ban, Check, FileText, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { HardDeleteDialog } from "@/components/hard-delete-dialog";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { useChangePaymentAccount, usePaymentAction } from "@/hooks/use-leads";
+import { useAuth } from "@/context/auth";
+import { useChangePaymentAccount, useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
 import { formatNPR } from "@/lib/leads-format";
 import { AccountChips } from "./payment-fields";
 
 /**
  * Row buttons for one payment: Confirm (pending -> successful), Change account
- * and Void (both need a reason) and Create receipt (a successful payment whose
+ * and Void (both need a reason), Delete (for good, with a reason) and Create receipt (a successful payment whose
  * receipt was cancelled). The amount is never edited: a wrong one is voided and
  * the right one recorded again.
  */
@@ -34,6 +36,10 @@ export function PaymentActions({
   accountName?: string;
 }) {
   const [voidOpen, setVoidOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const { hasPerm } = useAuth();
+  const canDelete = hasPerm("lead.delete_payment");
+  const del = useDeletePayment();
   const [accountOpen, setAccountOpen] = useState(false);
   const [newAccount, setNewAccount] = useState<number | null>(null);
   const mutation = usePaymentAction();
@@ -90,6 +96,39 @@ export function PaymentActions({
         >
           <Ban />
         </Button>
+      )}
+      {canDelete && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-destructive size-8"
+          title="Delete payment"
+          aria-label="Delete payment"
+          onClick={() => setDeleteOpen(true)}
+        >
+          <Trash2 />
+        </Button>
+      )}
+      {canDelete && (
+        <HardDeleteDialog
+          open={deleteOpen}
+          onClose={() => setDeleteOpen(false)}
+          title={`Delete payment of ${formatNPR(amount)}?`}
+          subtitle={accountName}
+          warning={
+            <>
+              <span className="text-destructive font-medium">
+                The payment will be deleted{receiptNumber ? ` with its receipt ${receiptNumber}` : " with its receipt"}.
+              </span>{" "}
+              Paid and left to pay change at once. A &quot;Payment deleted&quot; row stays in the enrollment&apos;s
+              history. To keep a record of it instead, Void it.
+            </>
+          }
+          askReason
+          confirmLabel="Delete payment"
+          pending={del.isPending}
+          onConfirm={(reason) => del.mutate({ ...ids, reason }, { onSuccess: () => setDeleteOpen(false) })}
+        />
       )}
       <ReasonDialog
         open={voidOpen}
