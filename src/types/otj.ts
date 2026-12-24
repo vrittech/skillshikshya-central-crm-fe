@@ -5,7 +5,8 @@
 
 export type OtjPartnerKind = "college" | "company" | "other";
 
-export type OtjBatchStatus = "upcoming" | "running" | "closed";
+/** Closed and completed take no new members; completed also puts its members on Ledger. */
+export type OtjBatchStatus = "upcoming" | "running" | "closed" | "completed";
 
 /** Students, fee, paid and due across one partner's batches, or one batch. */
 export interface OtjTotals {
@@ -58,12 +59,16 @@ export interface OtjBatch {
   end_date: string | null;
   /** The default fee for each new member. */
   fee_per_student: string;
-  /** A closed batch takes no new members; payments can still be recorded. */
+  /** Closed or completed: no new members; payments can still be recorded. */
   status: OtjBatchStatus;
+  /** Set by the server when the status becomes completed; cleared when it changes back. */
+  completed_at: string | null;
   notes: string;
   totals: OtjTotals;
-  /** Members sitting in a course batch now. */
+  /** Members given a course, with or without a course batch. */
   assigned_count: number;
+  /** Of those, the ones sitting in a course batch. */
+  seated_count: number;
   created_at: string;
   updated_at: string;
 }
@@ -80,7 +85,7 @@ export interface OtjBatchListParams {
   search?: string;
 }
 
-/** The member's course seat, or null when they are not placed in a course. */
+/** The member's course, or null when they have none. current_batch is null: no batch yet. */
 export interface OtjMemberEnrollment {
   id: number;
   status: string;
@@ -119,8 +124,10 @@ export interface OtjMemberListParams {
   otj_batch?: number;
   partner?: number;
   lead?: number;
-  /** In a course batch now, or not. */
+  /** Has a course (with or without a batch), or not. */
   assigned?: boolean;
+  /** Sits in a course batch, or not. */
+  seated?: boolean;
   search?: string;
 }
 
@@ -147,10 +154,34 @@ export interface OtjAddManyResult {
   members: OtjMember[];
 }
 
+/** Give a course; the course batch is optional (no seat yet without it). */
 export interface OtjAssignBody {
-  course_batch: number;
+  course: number;
+  course_batch?: number | null;
   shift?: number | null;
   reason?: string;
+}
+
+/** Ticked members of one OTJ batch. */
+export interface OtjAssignManyBody extends OtjAssignBody {
+  members: number[];
+}
+
+export interface OtjBulkSkipped {
+  member: number;
+  name: string;
+}
+
+export interface OtjAssignManyResult {
+  assigned: number;
+  skipped: OtjBulkSkipped[];
+  members: OtjMember[];
+}
+
+export interface OtjUnassignManyResult {
+  unassigned: number;
+  skipped: OtjBulkSkipped[];
+  members: OtjMember[];
 }
 
 export interface OtjPaymentLine {

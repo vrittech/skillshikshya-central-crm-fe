@@ -4,10 +4,11 @@ import { cn } from "@/lib/utils";
 import type { OtjBatchStatus } from "@/types/otj";
 import { STATUS_LABEL } from "./format";
 
-const STATUS_VARIANT: Record<OtjBatchStatus, "brand" | "warning" | "secondary"> = {
+const STATUS_VARIANT: Record<OtjBatchStatus, "brand" | "warning" | "secondary" | "outline"> = {
   upcoming: "warning",
   running: "brand",
   closed: "secondary",
+  completed: "outline",
 };
 
 export function OtjStatusBadge({ status }: { status: OtjBatchStatus }) {

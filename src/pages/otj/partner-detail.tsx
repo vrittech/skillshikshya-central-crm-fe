@@ -62,7 +62,7 @@ function OtjBatchCard({ batch: b }: { batch: OtjBatch }) {
       </div>
       <div className="text-muted-foreground mt-auto flex items-center justify-between gap-2 border-t pt-3 text-xs">
         <span>
-          {b.assigned_count} of {b.totals.members} in course batches
+          {b.assigned_count} of {b.totals.members} have a course · {b.seated_count ?? 0} in batches
         </span>
         <ArrowRight className="size-4" />
       </div>

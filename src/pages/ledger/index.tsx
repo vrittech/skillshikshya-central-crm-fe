@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Download, PhoneCall, Search } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Chip } from "@/components/chips";
 import { CopyText } from "@/components/copy-text";
@@ -22,6 +23,7 @@ import { leadsService } from "@/services/leads.service";
 import type { ApiLedgerLead, ApiLedgerOption, LedgerParams } from "@/types/leads-api";
 
 type Enrolled = "all" | "no" | "yes";
+type Source = "all" | "sheet" | "otj";
 
 const ENROLLED_PARAM: Record<Enrolled, boolean | undefined> = { all: undefined, no: false, yes: true };
 
@@ -53,6 +55,7 @@ function target(lead: ApiLedgerLead): LeadActionTarget {
 export default function LedgerPage() {
   const { can } = useRole();
   const [search, setSearch] = useState("");
+  const [source, setSource] = useState<Source>("all");
   const [enrolled, setEnrolled] = useState<Enrolled>("all");
   const [callStatus, setCallStatus] = useState("all");
   const [course, setCourse] = useState("all");
@@ -75,6 +78,7 @@ export default function LedgerPage() {
     ...(callStatus !== "all" && { sheet_call_status: callStatus }),
     ...(course !== "all" && { sheet_course: course }),
     ...(year !== "all" && { ledger_year: Number(year) }),
+    ...(source !== "all" && { ledger_source: source }),
   };
   const ledgerQ = useLedger(params);
   const optionsQ = useLedgerOptions();
@@ -83,7 +87,11 @@ export default function LedgerPage() {
   const totalPages = Math.max(1, Math.ceil(count / pageSize));
   const start = (page - 1) * pageSize;
   const total = optionsQ.data?.total ?? 0;
+  // The sheet filters count sheet leads only (older servers send no split: all are sheet leads).
+  const sheetCount = optionsQ.data?.sheet ?? total;
+  const otjCount = optionsQ.data?.otj_completed ?? 0;
   const enrolledCount = optionsQ.data?.enrolled ?? 0;
+  const sheetFilters = source !== "otj";
   const canLog = can("leads.log_activity");
   const [exporting, setExporting] = useState(false);
 
@@ -104,6 +112,18 @@ export default function LedgerPage() {
       set(v);
       setPage(1);
     };
+  }
+
+  /** OTJ rows have no sheet rows, so the sheet filters go when only OTJ is shown. */
+  function pickSource(v: Source) {
+    setSource(v);
+    if (v === "otj") {
+      setEnrolled("all");
+      setCallStatus("all");
+      setCourse("all");
+      setYear("all");
+    }
+    setPage(1);
   }
 
   function open(lead: ApiLedgerLead) {
@@ -145,38 +165,61 @@ export default function LedgerPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Enrollment" className="flex flex-wrap gap-1.5">
-              <Chip active={enrolled === "all"} onClick={() => pick(setEnrolled)("all")}>
+            <div role="group" aria-label="Source" className="flex flex-wrap gap-1.5">
+              <Chip active={source === "all"} onClick={() => pickSource("all")}>
                 All {optionsQ.data && <span className="tabular-nums">{total}</span>}
               </Chip>
-              <Chip active={enrolled === "no"} onClick={() => pick(setEnrolled)("no")}>
-                Not enrolled {optionsQ.data && <span className="tabular-nums">{total - enrolledCount}</span>}
+              <Chip active={source === "sheet"} onClick={() => pickSource("sheet")}>
+                From sheet {optionsQ.data && <span className="tabular-nums">{sheetCount}</span>}
               </Chip>
-              <Chip active={enrolled === "yes"} onClick={() => pick(setEnrolled)("yes")}>
-                Enrolled {optionsQ.data && <span className="tabular-nums">{enrolledCount}</span>}
+              <Chip active={source === "otj"} onClick={() => pickSource("otj")}>
+                OTJ completed {optionsQ.data && <span className="tabular-nums">{otjCount}</span>}
               </Chip>
             </div>
-            <FilterSelect
-              label="Call status"
-              value={callStatus}
-              onChange={pick(setCallStatus)}
-              allLabel="All call statuses"
-              options={options(optionsQ.data?.call_status)}
-            />
-            <FilterSelect
-              label="Course"
-              value={course}
-              onChange={pick(setCourse)}
-              allLabel="All courses"
-              options={options(optionsQ.data?.course)}
-            />
-            <FilterSelect
-              label="Year"
-              value={year}
-              onChange={pick(setYear)}
-              allLabel="All years"
-              options={(optionsQ.data?.years ?? []).map((y) => ({ value: String(y), label: String(y) }))}
-            />
+            {sheetFilters && (
+              <>
+                <span className="bg-border mx-1 h-5 w-px" aria-hidden />
+                <div role="group" aria-label="Enrollment on the sheet" className="flex flex-wrap gap-1.5">
+                  <Chip
+                    active={enrolled === "no"}
+                    onClick={() => pick(setEnrolled)(enrolled === "no" ? "all" : "no")}
+                  >
+                    Not enrolled {optionsQ.data && <span className="tabular-nums">{sheetCount - enrolledCount}</span>}
+                  </Chip>
+                  <Chip
+                    active={enrolled === "yes"}
+                    onClick={() => pick(setEnrolled)(enrolled === "yes" ? "all" : "yes")}
+                  >
+                    Enrolled {optionsQ.data && <span className="tabular-nums">{enrolledCount}</span>}
+                  </Chip>
+                </div>
+              </>
+            )}
+            {sheetFilters && (
+              <>
+                <FilterSelect
+                  label="Call status"
+                  value={callStatus}
+                  onChange={pick(setCallStatus)}
+                  allLabel="All call statuses"
+                  options={options(optionsQ.data?.call_status)}
+                />
+                <FilterSelect
+                  label="Course"
+                  value={course}
+                  onChange={pick(setCourse)}
+                  allLabel="All courses"
+                  options={options(optionsQ.data?.course)}
+                />
+                <FilterSelect
+                  label="Year"
+                  value={year}
+                  onChange={pick(setYear)}
+                  allLabel="All years"
+                  options={(optionsQ.data?.years ?? []).map((y) => ({ value: String(y), label: String(y) }))}
+                />
+              </>
+            )}
           </div>
         </div>
 
@@ -204,6 +247,7 @@ export default function LedgerPage() {
             <TableBody>
               {rows.map((lead) => {
                 const row = lead.sheet;
+                const otj = lead.ledger_source === "otj" ? lead.otj : null;
                 const isOpen = panelOpen && panelId === String(lead.id);
                 return (
                   <TableRow
@@ -212,13 +256,16 @@ export default function LedgerPage() {
                     onClick={() => open(lead)}
                   >
                     <TableCell className="whitespace-nowrap">
-                      {formatDate(lead.ledger_at)}
-                      {lead.sheet_rows_count > 1 && (
+                      {formatDate(lead.ledger_date ?? lead.ledger_at ?? undefined)}
+                      {!otj && lead.sheet_rows_count > 1 && (
                         <span className="text-muted-foreground block text-xs">{lead.sheet_rows_count} rows</span>
                       )}
                     </TableCell>
                     <TableCell className="max-w-56">
-                      <p className="truncate font-medium">{lead.full_name || "—"}</p>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="truncate font-medium">{lead.full_name || "—"}</p>
+                        {lead.is_student && <Badge variant="brand">Student</Badge>}
+                      </div>
                       {lead.phone && (
                         <span className="text-muted-foreground text-xs" onClick={(e) => e.stopPropagation()}>
                           <CopyText text={lead.phone} label="Phone" display={formatPhone(lead.phone)} />
@@ -226,19 +273,39 @@ export default function LedgerPage() {
                       )}
                     </TableCell>
                     <TableCell className="max-w-44 truncate">{row?.course_name || lead.primary_course_name || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap">{row?.call_status || "—"}</TableCell>
-                    <TableCell className="text-muted-foreground max-w-56 min-w-40">
-                      <p className="line-clamp-2 text-sm">{remarks(lead) || "—"}</p>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {row?.enrollment_status ? (
-                        <Badge variant={row.enrollment_status.toLowerCase() === "enrolled" ? "brand" : "outline"}>
-                          {row.enrollment_status}
-                        </Badge>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
+                    {otj ? (
+                      <TableCell colSpan={3} onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          <Badge variant="outline" className="border-orange-200 bg-orange-50 text-orange-700">
+                            OTJ
+                          </Badge>
+                          <Link to={`/otj/partners/${otj.partner}`} className="hover:underline">
+                            {otj.partner_name}
+                          </Link>
+                          <span className="text-muted-foreground">·</span>
+                          <Link to={`/otj/batches/${otj.otj_batch}`} className="hover:underline">
+                            {otj.otj_batch_name}
+                          </Link>
+                          <span className="text-muted-foreground text-xs">completed</span>
+                        </div>
+                      </TableCell>
+                    ) : (
+                      <>
+                        <TableCell className="whitespace-nowrap">{row?.call_status || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground max-w-56 min-w-40">
+                          <p className="line-clamp-2 text-sm">{remarks(lead) || "—"}</p>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {row?.enrollment_status ? (
+                            <Badge variant={row.enrollment_status.toLowerCase() === "enrolled" ? "brand" : "outline"}>
+                              {row.enrollment_status}
+                            </Badge>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                      </>
+                    )}
                     {canLog && (
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <Button

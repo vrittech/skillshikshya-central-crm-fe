@@ -26,6 +26,7 @@ export const STATUS_LABEL: Record<OtjBatchStatus, string> = {
   upcoming: "Upcoming",
   running: "Running",
   closed: "Closed",
+  completed: "Completed",
 };
 
 export const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as OtjBatchStatus[]).map((value) => ({

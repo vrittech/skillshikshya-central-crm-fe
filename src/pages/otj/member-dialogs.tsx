@@ -18,7 +18,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCourseBatches } from "@/hooks/use-batches";
 import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
-import { useAddManyOtjMembers, useAddOtjMember, useAssignOtjMember, useUpdateOtjMember } from "@/hooks/use-otj";
+import {
+  useAddManyOtjMembers,
+  useAddOtjMember,
+  useAssignManyOtj,
+  useAssignOtjMember,
+  useUpdateOtjMember,
+} from "@/hooks/use-otj";
 import { apiErrorMessage } from "@/lib/api";
 import { needsShift } from "@/lib/shifts";
 import { batchOption, takesNoOne } from "@/lib/seats";
@@ -411,67 +417,136 @@ export function EditOtjMemberDialog({ member, onClose }: { member: OtjMember | n
   );
 }
 
+const NO_BATCH = "none";
+
 /**
- * Put an OTJ student in a course batch: the course first, then that course's
- * upcoming and running batches. In another course already, this changes course.
+ * Give a course, and optionally one of its batches ("No batch yet" by
+ * default). One member (the row's Assign) or the ticked rows of an OTJ batch
+ * (bulk: members already there are skipped by the server).
  */
-export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember | null; onClose: () => void }) {
-  const open = member != null;
+export function AssignOtjMemberDialog({
+  member,
+  onClose,
+}: {
+  member: OtjMember | null;
+  onClose: () => void;
+}) {
+  return <AssignCourseDialog members={member ? [member] : null} onClose={onClose} />;
+}
+
+/** Assign course to the ticked members of an OTJ batch. */
+export function AssignManyOtjDialog({
+  batch,
+  members,
+  onClose,
+  onDone,
+}: {
+  batch: OtjBatch;
+  members: OtjMember[] | null;
+  onClose: () => void;
+  /** After it worked: clear the ticks. */
+  onDone: () => void;
+}) {
+  return <AssignCourseDialog members={members} batch={batch} onClose={onClose} onDone={onDone} />;
+}
+
+function AssignCourseDialog({
+  members,
+  batch: otjBatch,
+  onClose,
+  onDone,
+}: {
+  members: OtjMember[] | null;
+  /** Given: bulk on this OTJ batch's ticked members. */
+  batch?: OtjBatch;
+  onClose: () => void;
+  onDone?: () => void;
+}) {
+  const open = members != null && members.length > 0;
+  const bulk = otjBatch != null;
+  const single = !bulk && members?.length === 1 ? members[0] : null;
   const coursesQ = useCourses(1, 100, "");
   const courses = coursesQ.data?.results ?? [];
   const [course, setCourse] = useState("");
-  const [batch, setBatch] = useState("");
+  const [batch, setBatch] = useState(NO_BATCH);
   const [shift, setShift] = useState("");
   const [reason, setReason] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
   const assign = useAssignOtjMember();
+  const assignMany = useAssignManyOtj(otjBatch?.id ?? 0);
+  const pending = assign.isPending || assignMany.isPending;
   const batchesQ = useCourseBatches(
     { course: course ? Number(course) : undefined, status: ["upcoming", "running"], is_active: true, page_size: 100 },
     open && !!course,
   );
-  const current = member?.enrollment ?? null;
+  const current = single?.enrollment ?? null;
   const batches = (batchesQ.data?.results ?? []).filter((b) => b.id !== current?.current_batch);
-  const picked = batches.find((b) => String(b.id) === batch);
-  const shiftMissing = needsShift(picked) && !shift;
+  const picked = batch === NO_BATCH ? undefined : batches.find((b) => String(b.id) === batch);
+  const shiftMissing = !!picked && needsShift(picked) && !shift;
+  const courseName = courses.find((c) => String(c.id) === course)?.name ?? "the course";
+  const membersKey = (members ?? []).map((m) => m.id).join(",");
 
   useEffect(() => {
-    if (!member) return;
-    setCourse(member.enrollment ? String(member.enrollment.course) : "");
-    setBatch("");
+    if (!open) return;
+    setCourse(single?.enrollment ? String(single.enrollment.course) : "");
+    setBatch(NO_BATCH);
     setShift("");
     setReason("");
     setServerError(null);
-  }, [member]);
+    // Reset when the dialog opens for other members (membersKey stands for members).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, membersKey]);
 
   const changesCourse = current != null && course !== "" && Number(course) !== current.course;
-  const valid = !!picked && !takesNoOne(picked) && !shiftMissing;
+  // The server refuses the same course with no batch for one member ("already takes Python").
+  const sameCourseNoBatch = current != null && Number(course) === current.course && !picked;
+  const valid = !!course && !(picked && takesNoOne(picked)) && !shiftMissing && !sameCourseNoBatch;
+  const inCourseAlready = bulk
+    ? (members ?? []).filter((m) => m.enrollment && String(m.enrollment.course) === course).length
+    : 0;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!member || !valid) return;
+    if (!members || !valid) return;
     setServerError(null);
-    assign.mutate(
-      {
-        id: member.id,
-        body: { course_batch: Number(batch), shift: shift ? Number(shift) : null, reason: reason.trim() },
-      },
-      {
-        onSuccess: onClose,
-        onError: (err) => setServerError(apiErrorMessage(err, "Could not put them in the batch")),
-      },
-    );
+    const body = {
+      course: Number(course),
+      course_batch: picked ? picked.id : null,
+      ...(picked && shift ? { shift: Number(shift) } : {}),
+      reason: reason.trim(),
+    };
+    const onError = (err: unknown) => setServerError(apiErrorMessage(err, "Could not give the course"));
+    if (bulk) {
+      assignMany.mutate(
+        { body: { ...body, members: members.map((m) => m.id) }, courseName },
+        {
+          onSuccess: () => {
+            onDone?.();
+            onClose();
+          },
+          onError,
+        },
+      );
+    } else if (single) {
+      assign.mutate({ id: single.id, body }, { onSuccess: onClose, onError });
+    }
   }
 
+  const n = members?.length ?? 0;
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Assign course batch</DialogTitle>
+          <DialogTitle>{bulk ? `Assign course to ${n} ${n === 1 ? "student" : "students"}` : "Assign course"}</DialogTitle>
           <DialogDescription>
-            {member?.name}
-            {current
-              ? ` · now ${[current.course_name, current.current_batch_name ?? "no batch"].join(" · ")}`
-              : " · not in a course batch yet"}
+            {single
+              ? `${single.name}${
+                  current
+                    ? ` · now ${current.course_name} · ${current.current_batch_name ?? "No batch yet"}`
+                    : " · no course yet"
+                }`
+              : `${otjBatch?.name ?? ""}. Students already in the course (and batch) are skipped.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
@@ -481,7 +556,7 @@ export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember |
               value={course || undefined}
               onValueChange={(v) => {
                 setCourse(v);
-                setBatch("");
+                setBatch(NO_BATCH);
                 setShift("");
               }}
             >
@@ -498,9 +573,9 @@ export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember |
             </Select>
           </div>
           <div className="grid min-w-0 gap-2">
-            <Label required>Batch</Label>
+            <Label>Batch</Label>
             <Select
-              value={batch || undefined}
+              value={batch}
               onValueChange={(v) => {
                 setBatch(v);
                 setShift("");
@@ -508,11 +583,10 @@ export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember |
               disabled={!course || batchesQ.isLoading}
             >
               <SelectTrigger className="min-w-0 [&>span]:truncate">
-                <SelectValue
-                  placeholder={!course ? "Select a course first" : batchesQ.isLoading ? "Loading batches…" : "Select batch"}
-                />
+                <SelectValue placeholder="No batch yet" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value={NO_BATCH}>No batch yet</SelectItem>
                 {batches.map((b) => (
                   <SelectItem key={b.id} value={String(b.id)} disabled={takesNoOne(b)}>
                     {batchOption(b)}
@@ -520,14 +594,25 @@ export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember |
                 ))}
               </SelectContent>
             </Select>
-            {course && !batchesQ.isLoading && batches.length === 0 && (
-              <p className="text-muted-foreground text-xs">No upcoming or running batches of this course.</p>
-            )}
+            <p className="text-muted-foreground text-xs">
+              Optional. Without a batch they get the course with no seat; give one later here or with Join batch.
+            </p>
           </div>
-          <ShiftChips batch={picked} value={shift} onChange={setShift} />
+          {picked && <ShiftChips batch={picked} value={shift} onChange={setShift} />}
+          {sameCourseNoBatch && (
+            <p className="text-muted-foreground text-xs">
+              {single?.name} already takes {current?.course_name}. Pick a batch to seat or move them.
+            </p>
+          )}
           {changesCourse && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               This changes their course from {current?.course_name}. The partner keeps paying.
+            </p>
+          )}
+          {bulk && inCourseAlready > 0 && (
+            <p className="text-muted-foreground text-xs">
+              {inCourseAlready} of them already take {courseName}
+              {picked ? "; they move to this batch, or are skipped if already in it." : " and will be skipped."}
             </p>
           )}
           <div className="grid gap-2">
@@ -542,10 +627,10 @@ export function AssignOtjMemberDialog({ member, onClose }: { member: OtjMember |
           </div>
           <ServerError>{serverError}</ServerError>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="brand" loading={assign.isPending} disabled={!valid || assign.isPending}>
+            <Button type="submit" variant="brand" loading={pending} disabled={!valid || pending}>
               Assign
             </Button>
           </DialogFooter>

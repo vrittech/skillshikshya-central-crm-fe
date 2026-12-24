@@ -11,6 +11,8 @@ import type {
   OtjAddManyBody,
   OtjAddMemberBody,
   OtjAssignBody,
+  OtjAssignManyBody,
+  OtjBulkSkipped,
   OtjBatchListParams,
   OtjBatchPayload,
   OtjMemberListParams,
@@ -117,12 +119,16 @@ export function useOtjBatch(id: number | null) {
 
 export function useSaveOtjBatch() {
   const invalidate = useInvalidateOtj();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: OtjBatchPayload }) =>
       id != null ? otjBatchesService.update(id, payload) : otjBatchesService.create(payload),
     onSuccess: (batch, vars) => {
       toast.success(vars.id != null ? `${batch.name} saved` : `${batch.name} added`);
       invalidate();
+      // Completing or reopening puts its members on Ledger or takes them off.
+      if (vars.payload.status) void qc.invalidateQueries({ queryKey: ["leads", "ledger"] });
+      if (vars.payload.status) void qc.invalidateQueries({ queryKey: ["leads", "ledger-options"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not save the OTJ batch")),
   });
@@ -217,10 +223,9 @@ export function useAssignOtjMember() {
   return useMutation({
     mutationFn: ({ id, body }: { id: number; body: OtjAssignBody }) => otjMembersService.assign(id, body),
     onSuccess: (member) => {
-      toast.success(`${member.name} put in a course batch`, {
-        description: member.enrollment
-          ? [member.enrollment.course_name, member.enrollment.current_batch_name].filter(Boolean).join(" · ")
-          : undefined,
+      const e = member.enrollment;
+      toast.success(`${member.name} given a course`, {
+        description: e ? [e.course_name, e.current_batch_name ?? "No batch yet"].join(" · ") : undefined,
       });
       invalidate();
     },
@@ -232,10 +237,58 @@ export function useUnassignOtjMember() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => otjMembersService.unassign(id, reason),
     onSuccess: (member) => {
-      toast.success(`${member.name} taken out of the course batch`);
+      toast.success(`${member.name} taken out of the course`);
       invalidate();
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not take them out of the course batch")),
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not take them out of the course")),
+  });
+}
+
+/** "2 assigned, 1 skipped (already in Python): Asha Rai". */
+function bulkText(done: number, verb: string, skipped: OtjBulkSkipped[], why: string) {
+  const head = `${done} ${verb}`;
+  if (!skipped.length) return { title: head };
+  return {
+    title: `${head}, ${skipped.length} skipped (${why})`,
+    description: skipped.map((s) => s.name).join(", "),
+  };
+}
+
+/** Ticked members get a course. Errors are left to the caller, so the rows stay ticked. */
+export function useAssignManyOtj(batchId: number) {
+  const invalidate = useInvalidateSeats();
+  return useMutation({
+    mutationFn: ({ body }: { body: OtjAssignManyBody; courseName: string }) =>
+      otjBatchesService.assignMany(batchId, body),
+    onSuccess: (res, vars) => {
+      const t = bulkText(res.assigned, "assigned", res.skipped, `already in ${vars.courseName}`);
+      toast.success(t.title, t.description ? { description: t.description } : undefined);
+      invalidate();
+    },
+  });
+}
+
+export function useUnassignManyOtj(batchId: number) {
+  const invalidate = useInvalidateSeats();
+  return useMutation({
+    mutationFn: ({ members, reason }: { members: number[]; reason: string }) =>
+      otjBatchesService.unassignMany(batchId, members, reason),
+    onSuccess: (res) => {
+      const t = bulkText(res.unassigned, "taken out of their course", res.skipped, "no course");
+      toast.success(t.title, t.description ? { description: t.description } : undefined);
+      invalidate();
+    },
+  });
+}
+
+export function useRemoveManyOtj(batchId: number) {
+  const invalidate = useInvalidateSeats();
+  return useMutation({
+    mutationFn: (members: number[]) => otjBatchesService.removeMany(batchId, members),
+    onSuccess: (res) => {
+      toast.success(`${res.removed} ${res.removed === 1 ? "student" : "students"} removed from the OTJ batch`);
+      invalidate();
+    },
   });
 }
 
