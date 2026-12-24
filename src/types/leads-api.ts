@@ -1417,7 +1417,22 @@ export interface ApiLedgerLead {
   heard_from: string | null;
   custom_data: Record<string, unknown>;
   created_at: string;
-  ledger_at: string;
+  /** The sheet date; null on an OTJ row. */
+  ledger_at: string | null;
+  /** The Date column: the sheet date, or when the lead's OTJ batch was completed. */
+  ledger_date?: string | null;
+  /** "sheet": from the old sheet; "otj": a student of a completed OTJ batch. */
+  ledger_source?: "sheet" | "otj";
+  /** The completed OTJ batch; null for sheet leads. */
+  otj?: {
+    member: number;
+    otj_batch: number;
+    otj_batch_name: string;
+    partner: number;
+    partner_name: string;
+    completed_at: string | null;
+  } | null;
+  is_student?: boolean;
   sheet: ApiLeadSheetRow | null;
   sheet_rows_count: number;
 }
@@ -1429,7 +1444,12 @@ export interface ApiLedgerOption {
 
 /** What the Ledger filters offer, with how many leads on Ledger have each. */
 export interface ApiLedgerOptions {
+  /** Sheet leads plus completed OTJ students. */
   total: number;
+  /** Old-sheet leads. */
+  sheet?: number;
+  /** Students of completed OTJ batches. */
+  otj_completed?: number;
   enrolled: number;
   highlight: ApiLedgerOption[];
   call_status: ApiLedgerOption[];
@@ -1446,6 +1466,8 @@ export interface LedgerParams {
   sheet_call_status?: string;
   sheet_course?: string;
   ledger_year?: number;
+  /** One kind only: old-sheet leads, or completed OTJ students. */
+  ledger_source?: "sheet" | "otj";
 }
 
 /** A student in a batch with no Teams licence, for the Add form. */

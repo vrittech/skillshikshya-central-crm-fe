@@ -45,15 +45,15 @@ export function RecordOtjPaymentDialog({
   onClose,
   partner,
   batchId,
-  memberId,
+  memberIds,
 }: {
   open: boolean;
   onClose: () => void;
   partner: { id: number; name: string };
   /** The OTJ batch, fixed (the batch page). Left out: picked here, optional. */
   batchId?: number;
-  /** Start with only this student ticked (Pay on one row). */
-  memberId?: number;
+  /** Start with only these students ticked (Pay on a row, or the ticked rows). */
+  memberIds?: number[];
 }) {
   const [pickedBatch, setPickedBatch] = useState<string>(ALL);
   const batch = batchId ?? (pickedBatch === ALL ? undefined : Number(pickedBatch));
@@ -85,16 +85,18 @@ export function RecordOtjPaymentDialog({
 
   // Each student who owes starts ticked with what they owe.
   const owingKey = owing.map((m) => `${m.id}:${m.due}`).join(",");
+  const pickKey = memberIds?.join(",") ?? "";
   useEffect(() => {
     if (!open) return;
+    const only = memberIds?.length ? new Set(memberIds) : null;
     setLines(
       Object.fromEntries(
-        owing.map((m) => [m.id, { on: memberId == null || m.id === memberId, amount: String(Number(m.due)) }]),
+        owing.map((m) => [m.id, { on: only == null || only.has(m.id), amount: String(Number(m.due)) }]),
       ),
     );
-    // owingKey stands for owing.
+    // owingKey stands for owing, pickKey for memberIds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, owingKey, memberId]);
+  }, [open, owingKey, pickKey]);
 
   const lineError = (m: OtjMember) => {
     const l = lines[m.id];
