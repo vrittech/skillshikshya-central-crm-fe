@@ -1,9 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import { toast } from "sonner";
 import type { RecordedAudio } from "@/components/voice-recorder";
 import { useAuth } from "@/context/auth";
 import { useAddCall, useUploadCallRecording } from "@/hooks/use-leads";
 import { fileSeconds } from "@/lib/audio-waveform";
+import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
+import { minutesText } from "@/lib/call-minutes";
 import { parseCallTime } from "@/lib/call-time";
 import { followUpIso } from "@/lib/leads-format";
 import type { ApiCallDirection, ApiNextBatchBody } from "@/types/leads-api";
@@ -27,7 +30,7 @@ export interface CallDraft {
   action: number | null;
   /** The lead status picked as the outcome (its id), or empty. */
   outcome: string;
-  /** As typed: "5" is 5 min, "1.5" or "1:5" is 1 min 50 sec (lib/call-time.ts). */
+  /** As typed. A bare integer is seconds, and "1.5" or "1:5" is 1 min 5 sec. */
   duration: string;
   recording: CallRecording;
   /** When the call was made; empty means now. */
@@ -57,6 +60,14 @@ export const EMPTY_CALL: CallDraft = {
   nextAction: "",
 };
 
+/** Duration validation and insufficient balance errors belong beside the input. */
+export function callDurationError(error: unknown): string | null {
+  const fields = fieldErrorsOf(error);
+  if (fields.duration_input || fields.duration_seconds) return fields.duration_input || fields.duration_seconds;
+  const message = apiErrorMessage(error, "");
+  return /insufficient call minutes/i.test(message) ? message : null;
+}
+
 /**
  * Log a call on a lead, then upload its recording if one was picked. The
  * call is kept even if the recording fails (it can be added from Edit call).
@@ -66,10 +77,15 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   const { user } = useAuth();
   const qc = useQueryClient();
   const message = useRef<string | undefined>(undefined);
-  const addCall = useAddCall(lead?.apiId, () => message.current ?? "Call logged");
+  const addCall = useAddCall(lead?.apiId, (_payload, result) => {
+    const confirmation = message.current ?? "Call logged";
+    return result.remaining_seconds != null
+      ? `${confirmation} · ${minutesText(result.remaining_seconds)} remaining`
+      : confirmation;
+  }, true);
   const uploadRecording = useUploadCallRecording(lead?.apiId);
 
-  /** `onError` gets the error too (the hook toasts it), e.g. to show a field's message. */
+  /** Return false on failure and pass the error to the form for field messages. */
   async function log(call: CallDraft, onError?: (error: unknown) => void): Promise<boolean> {
     if (lead?.apiId == null) return false;
     const seconds = parseCallTime(call.duration);
@@ -83,7 +99,7 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
         direction: call.direction,
         action: call.action,
         status: call.outcome ? Number(call.outcome) : null,
-        duration_seconds: seconds,
+        duration_input: call.duration.trim() ? call.duration : "0",
         notes: call.notes.trim() || null,
         next_followup_at: call.nextDate ? followUpIso(call.nextDate, call.nextTime) : null,
         next_action: call.nextAction.trim() || null,
@@ -92,8 +108,9 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
         ...(call.switchCourse != null && { switch_course: call.switchCourse }),
       });
     } catch (e) {
+      if (!callDurationError(e)) toast.error(apiErrorMessage(e, "Could not log call"));
       onError?.(e);
-      return false; // the hook shows the error
+      return false;
     }
     // A switched course: the header, the enquiries (the old one stays, not main) and the history.
     if (call.switchCourse != null) void qc.invalidateQueries({ queryKey: ["enquiries"] });

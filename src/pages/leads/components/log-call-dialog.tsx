@@ -45,7 +45,7 @@ import { EnrollDialog } from "./enroll-dialog";
 import { NextBatchFields } from "./next-batch-fields";
 import { type CounselorOf, useCounselorCheck } from "./use-counselor-check";
 import { useCallNotReceived } from "./use-call-not-received";
-import { type CallDraft, EMPTY_CALL, useLogCall } from "./use-log-call";
+import { type CallDraft, callDurationError, EMPTY_CALL, useLogCall } from "./use-log-call";
 
 /** When the call was, in one tap (Add call). */
 const CALLED_AT = [
@@ -145,6 +145,7 @@ function LogCallForm({
     pickLead ? { ...EMPTY_CALL, callDate: now.date, callTime: now.time } : EMPTY_CALL,
   );
   const [recording, setRecording] = useState(false);
+  const [durationError, setDurationError] = useState<string | null>(null);
   const [pickedLead, setPickedLead] = useState("");
   const [leadSearch, setLeadSearch] = useState("");
   const leadOptionsQ = useLeadOptions(pickLead ? leadSearch : "");
@@ -223,6 +224,7 @@ function LogCallForm({
   const noFollowUp = action?.kind === "not_interested";
 
   async function submit() {
+    setDurationError(null);
     let draft: CallDraft = call;
     if (wantsBatch) {
       const problems = nextBatchProblems(nextBatch);
@@ -237,7 +239,10 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    if (!(await logCall.log(draft, (e) => {
+      setDurationError(callDurationError(e));
+      setNextBatchErrors(nextBatchErrorsOf(e));
+    }))) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -378,7 +383,10 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField value={call.duration} error={durationError} onChange={(v) => {
+            setDurationError(null);
+            set("duration", v);
+          }} />
         </div>
 
         <div className="grid content-start gap-4">

@@ -418,21 +418,23 @@ export function useAssignLead() {
 
 export function useAddCall(
   leadId?: number,
-  done: string | ((payload: Partial<ApiLeadCall>) => string) = "Call logged",
+  done: string | ((payload: Partial<ApiLeadCall>, result: ApiLeadCall) => string) = "Call logged",
+  quietError = false,
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: (data, payload) => {
+      toast.success(typeof done === "function" ? done(payload, data) : done);
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
     },
     onError: (e) => {
-      toast.error(apiErrorMessage(e, "Could not log call"));
+      if (!quietError) toast.error(apiErrorMessage(e, "Could not log call"));
       // Someone else may have become the counselor: the next try asks again.
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
