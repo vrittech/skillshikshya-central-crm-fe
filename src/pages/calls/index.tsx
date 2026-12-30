@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   PhoneIncoming,
   MessageCircle,
   PhoneOutgoing,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { DateRange } from "@/components/date-range";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -33,6 +35,7 @@ import {
 import { useRole } from "@/context/role";
 import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
 import { CallDetailsDialog } from "./call-details-dialog";
+import { exportCalls } from "./export-calls";
 import { useCalls, useCallsSummary } from "@/hooks/use-calls";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { useUsers } from "@/hooks/use-users";
@@ -210,6 +213,7 @@ export default function CallsPage() {
   const users = useUsers(1, 100, "", true);
   const { can } = useRole();
   const [adding, setAdding] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [selectedCall, setSelectedCall] = useState<ApiCall | null>(null);
 
   const [search, setSearch] = useState("");
@@ -248,17 +252,34 @@ export default function CallsPage() {
   const rows = list.data?.results ?? [];
   const count = list.data?.count ?? 0;
 
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const exported = await exportCalls(filters);
+      toast.success(`Exported ${exported} calls`);
+    } catch {
+      toast.error("Could not export calls. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Calls</h1>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={exporting || list.isLoading || list.isError || count === 0} onClick={() => void handleExport()}>
+          <Download /> {exporting ? "Exporting…" : "Export CSV"}
+        </Button>
         {can("leads.log_activity") && (
           <Button aria-keyshortcuts="N" variant="brand" onClick={() => setAdding(true)}>
             <Plus /> Add call
           </Button>
         )}
+        </div>
       </div>
 
       <LogCallDialog open={adding} onClose={() => setAdding(false)} pickLead />
