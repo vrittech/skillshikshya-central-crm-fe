@@ -2,6 +2,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  ArrowDown,
+  ArrowUp,
+  LoaderCircle,
   PhoneIncoming,
   MessageCircle,
   PhoneOutgoing,
@@ -9,10 +12,11 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { DateRange } from "@/components/date-range";
+import { DailyBarChart, MeterList } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -34,19 +38,20 @@ import {
 } from "@/components/ui/table";
 import { useRole } from "@/context/role";
 import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
-import { CallDetailsDialog } from "./call-details-dialog";
-import { exportCalls } from "./export-calls";
+import { CallDetailsSheet } from "./call-details-sheet";
+import { callsService } from "@/services/calls.service";
 import { useCalls, useCallsSummary } from "@/hooks/use-calls";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { useUsers } from "@/hooks/use-users";
 import { OutcomeBadge } from "@/pages/leads/components/lead-badges";
 import { CallRecordingPlayer } from "@/pages/leads/components/voice-notes";
-import { formatDateTime, formatDue, formatDuration, formatPhone } from "@/lib/leads-format";
-import { cn } from "@/lib/utils";
+import { formatDuration, formatPhone, nepalToday } from "@/lib/leads-format";
+import { formatCallDate } from "./format-call-date";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { ApiCall, CallsFilters } from "@/types/calls-api";
 
 const PAGE_SIZE = 20;
-const COLS = 9;
+const COLS = 8;
 
 /** 90 → "1 min 30 sec", 8100 → "2 h 15 min". */
 function talkTime(seconds: number | undefined) {
@@ -91,82 +96,25 @@ function Kpi({
 }
 
 function CallRow({ call, onDetails }: { call: ApiCall; onDetails: () => void }) {
-  const outbound = call.direction === "outbound";
-  const whatsapp = call.direction === "whatsapp";
-  const DirectionIcon = whatsapp ? MessageCircle : outbound ? PhoneOutgoing : PhoneIncoming;
+  const DirectionIcon = call.direction === "whatsapp" ? MessageCircle : call.direction === "outbound" ? PhoneOutgoing : PhoneIncoming;
   return (
-    <TableRow>
-      <TableCell className="pl-6 whitespace-nowrap">{formatDateTime(call.call_timestamp)}</TableCell>
+    <TableRow className="cursor-pointer" onClick={(event) => {
+      if (!(event.target as HTMLElement).closest("a, button, audio")) onDetails();
+    }}>
+      <TableCell className="pl-6 whitespace-nowrap">
+        <Button variant="ghost" size="sm" className="px-0" onClick={onDetails}>{formatCallDate(call.call_timestamp)}</Button>
+      </TableCell>
+      <TableCell><span className="inline-flex items-center gap-1.5 capitalize"><DirectionIcon className="size-4" />{call.direction}</span></TableCell>
       <TableCell>
-        <Link to={`/leads/${call.lead}`} className="font-semibold hover:underline">
-          {call.lead_name}
-        </Link>
-        <p className="text-muted-foreground text-xs">
-          {call.lead_reference_number && (
-            <span className="font-mono">{call.lead_reference_number}</span>
-          )}
-          {call.lead_reference_number && call.phone_number ? " · " : ""}
-          {call.phone_number ? formatPhone(call.phone_number) : ""}
-        </p>
+        <Link to={`/leads/${call.lead}`} className="font-semibold hover:underline">{call.lead_name}</Link>
+        <p className="text-muted-foreground text-xs">{call.lead_reference_number ?? "—"}</p>
       </TableCell>
-      <TableCell className="whitespace-nowrap">
-        <span className="inline-flex items-center gap-1.5">
-          <DirectionIcon
-            className={cn("size-4", outbound ? "text-brand" : "text-emerald-600")}
-          />
-          {whatsapp ? "WhatsApp" : outbound ? "Outbound" : "Inbound"}
-        </span>
-      </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
-        <span className="inline-flex items-center gap-1.5">
-          {formatDuration(call.duration_seconds)}
-          {call.recording && (
-            <CallRecordingPlayer leadId={call.lead} callId={call.id} seconds={call.recording.duration_seconds} />
-          )}
-          {call.recording_url && (
-            <a
-              href={call.recording_url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Recording"
-              title="Recording"
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <PlayCircle className="size-4" />
-            </a>
-          )}
-        </span>
-      </TableCell>
-      <TableCell>
-        {call.outcome ? <OutcomeBadge outcome={call.outcome} /> : "—"}
-      </TableCell>
+      <TableCell className="whitespace-nowrap">{call.phone_number ? formatPhone(call.phone_number) : "—"}</TableCell>
       <TableCell className="whitespace-nowrap">{call.created_by_name ?? "—"}</TableCell>
-      <TableCell className="text-muted-foreground max-w-[16rem]">
-        {call.notes ? (
-          <span className="line-clamp-2" title={call.notes}>
-            {call.notes}
-          </span>
-        ) : (
-          "—"
-        )}
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[14rem] pr-6">
-        {call.next_followup_at || call.next_action ? (
-          <>
-            {call.next_followup_at && (
-              <p className="text-foreground whitespace-nowrap">{formatDue(call.next_followup_at)}</p>
-            )}
-            {call.next_action && (
-              <p className="line-clamp-2 text-xs" title={call.next_action}>
-                {call.next_action}
-              </p>
-            )}
-          </>
-        ) : (
-          "—"
-        )}
-      </TableCell>
-      <TableCell><Button variant="ghost" size="sm" onClick={onDetails}>Details</Button></TableCell>
+      <TableCell className="whitespace-nowrap tabular-nums">{call.duration_formatted ?? formatDuration(call.duration_seconds)}</TableCell>
+      <TableCell>{call.outcome ? <OutcomeBadge outcome={call.outcome} /> : "—"}</TableCell>
+      <TableCell>{call.recording ? <CallRecordingPlayer leadId={call.lead} callId={call.id} seconds={call.recording.duration_seconds} /> :
+        call.recording_url ? <a href={call.recording_url} target="_blank" rel="noreferrer" aria-label="Recording"><PlayCircle className="size-4" /></a> : null}</TableCell>
     </TableRow>
   );
 }
@@ -187,7 +135,7 @@ function Pager({
   return (
     <div className="bg-muted/50 flex items-center justify-between border-t px-6 py-3">
       <span className="text-muted-foreground text-sm">
-        Showing {shown} of {count} calls
+        Showing {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + shown} of {count}
       </span>
       <div className="flex items-center gap-2">
         <Button aria-keyshortcuts="[" aria-label="Previous page" variant="ghost" size="icon" disabled={page <= 1} onClick={() => onPage(page - 1)}>
@@ -216,35 +164,56 @@ export default function CallsPage() {
   const [exporting, setExporting] = useState(false);
   const [selectedCall, setSelectedCall] = useState<ApiCall | null>(null);
 
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [direction, setDirection] = useState("all");
-  const [outcome, setOutcome] = useState("all");
+  const [params, setParams] = useSearchParams();
+  const search = params.get("search") ?? "";
+  const debounced = useDebouncedValue(search.trim());
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const direction = params.get("direction") ?? "all";
+  const outcome = params.get("outcome") ?? "all";
   const statusesQ = useLeadStatuses();
-  const [by, setBy] = useState("all");
-  const [page, setPage] = useState(1);
+  const by = params.get("by") ?? "all";
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
+  const ordering = ["call_timestamp", "-call_timestamp", "duration_seconds", "-duration_seconds"].includes(params.get("sort") ?? "")
+    ? params.get("sort")! : "-call_timestamp";
 
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 300);
-    return () => clearTimeout(t);
-  }, [search]);
+  function update(values: Record<string, string>, resetPage = true) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(values)) {
+        if (!value || value === "all") next.delete(key);
+        else next.set(key, value);
+      }
+      if (resetPage) next.delete("page");
+      return next;
+    }, { replace: true });
+  }
+
+  function preset(value: string) {
+    const today = nepalToday();
+    const date = new Date(`${today}T00:00:00Z`);
+    if (value === "last7") date.setUTCDate(date.getUTCDate() - 6);
+    if (value === "month") date.setUTCDate(1);
+    if (value === "custom") { update({ range: "custom" }); return; }
+    update({ from: value === "all" ? "" : date.toISOString().slice(0, 10), to: value === "all" ? "" : today, range: value });
+  }
+
+  function sort(field: string) {
+    update({ sort: ordering === field ? `-${field}` : field });
+  }
 
   const filters: CallsFilters = useMemo(
     () => ({
       search: debounced || undefined,
-      date_from: from || undefined,
-      date_to: to || undefined,
+      call_timestamp__gte: from ? `${from}T00:00:00+05:45` : undefined,
+      call_timestamp__lte: to ? `${to}T23:59:59.999999+05:45` : undefined,
+      ordering,
       direction: direction === "all" ? undefined : (direction as CallsFilters["direction"]),
       outcome: outcome === "all" ? undefined : outcome,
       created_by: by === "all" ? undefined : Number(by),
     }),
-    [debounced, from, to, direction, outcome, by],
+    [debounced, from, to, direction, outcome, by, ordering],
   );
-
-  // Any filter change goes back to the first page.
-  useEffect(() => setPage(1), [filters]);
 
   const list = useCalls({ ...filters, page, page_size: PAGE_SIZE });
   const summary = useCallsSummary(filters);
@@ -255,8 +224,8 @@ export default function CallsPage() {
   async function handleExport() {
     setExporting(true);
     try {
-      const exported = await exportCalls(filters);
-      toast.success(`Exported ${exported} calls`);
+      await callsService.export(filters);
+      toast.success("Calls exported");
     } catch {
       toast.error("Could not export calls. Please try again.");
     } finally {
@@ -272,7 +241,7 @@ export default function CallsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={exporting || list.isLoading || list.isError || count === 0} onClick={() => void handleExport()}>
-          <Download /> {exporting ? "Exporting…" : "Export CSV"}
+          {exporting ? <LoaderCircle className="animate-spin" /> : <Download />} {exporting ? "Exporting…" : "Export CSV"}
         </Button>
         {can("leads.log_activity") && (
           <Button aria-keyshortcuts="N" variant="brand" onClick={() => setAdding(true)}>
@@ -283,39 +252,54 @@ export default function CallsPage() {
       </div>
 
       <LogCallDialog open={adding} onClose={() => setAdding(false)} pickLead />
-      <CallDetailsDialog call={selectedCall} onClose={() => setSelectedCall(null)} />
+      <CallDetailsSheet call={selectedCall} onClose={() => setSelectedCall(null)} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
-          label="Calls"
+          label="Total calls"
           value={s?.calls}
           sub={s && `${s.outbound} outbound · ${s.inbound} inbound`}
           loading={summary.isLoading}
         />
-        <Kpi label="Leads called" value={s?.leads} loading={summary.isLoading} />
         <Kpi label="Talk time" value={talkTime(s?.talk_seconds)} loading={summary.isLoading} />
-        <Kpi
-          label="Top caller"
-          value={s?.top_caller?.caller ?? "—"}
-          sub={s?.top_caller ? `${s.top_caller.count} calls` : undefined}
-          loading={summary.isLoading}
-        />
+        <Kpi label="Average duration" value={s?.avg_seconds ? formatDuration(s.avg_seconds) : "0 sec"} loading={summary.isLoading} />
+        <Kpi label="Connect rate" value={`${Math.round((s?.connect_rate ?? 0) * 100)}%`} loading={summary.isLoading} />
       </div>
       {summary.isError && <p role="alert" className="text-sm text-destructive">Could not load call statistics. <Button variant="ghost" size="sm" onClick={() => void summary.refetch()}>Retry</Button></p>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card><CardHeader><CardDescription>Calls per day · NPT</CardDescription></CardHeader><CardContent>
+          {summary.isLoading ? <Skeleton className="h-44 w-full" /> : s?.by_day.length ?
+            <DailyBarChart data={s.by_day.map((d) => ({ date: d.date, value: d.calls }))} unit={["call", "calls"]} emptyText="No calls" /> :
+            <p className="text-muted-foreground py-12 text-center text-sm">No calls to chart.</p>}
+        </CardContent></Card>
+        <Card><CardHeader><CardDescription>Top 10 callers</CardDescription></CardHeader><CardContent>
+          {summary.isLoading ? <Skeleton className="h-44 w-full" /> : s?.by_user.length ?
+            <MeterList rows={s.by_user.map((u) => ({ label: u.name, value: u.calls, share: s.total_calls ? Math.round(u.calls / s.total_calls * 100) : 0 }))} /> :
+            <p className="text-muted-foreground py-12 text-center text-sm">No callers to show.</p>}
+        </CardContent></Card>
+      </div>
 
       <div className="bg-card overflow-hidden rounded-lg border">
         <div className="flex flex-wrap items-center gap-2 border-b p-4">
-          <div className="relative min-w-[14rem] flex-1">
+          <div className="relative min-w-0 basis-full sm:basis-auto sm:flex-1">
             <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
             <Input
               placeholder="Search calls…"
               className="pl-9"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => update({ search: e.target.value })}
             />
           </div>
-          <DateRange from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
-          <Select value={direction} onValueChange={setDirection}>
+          <Select value={params.get("range") ?? (from || to ? "custom" : "all")} onValueChange={preset}>
+            <SelectTrigger className="w-36"><SelectValue placeholder="Date range" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All dates</SelectItem><SelectItem value="today">Today</SelectItem>
+              <SelectItem value="last7">Last 7 days</SelectItem><SelectItem value="month">This month</SelectItem>
+              <SelectItem value="custom">Custom</SelectItem>
+            </SelectContent>
+          </Select>
+          <DateRange className="max-w-full [&_input]:min-w-0 [&_input]:w-32" from={from} to={to} onFromChange={(v) => update({ from: v, range: "custom" })} onToChange={(v) => update({ to: v, range: "custom" })} />
+          <Select value={direction} onValueChange={(v) => update({ direction: v })}>
             <SelectTrigger className="w-36">
               <SelectValue />
             </SelectTrigger>
@@ -326,7 +310,7 @@ export default function CallsPage() {
               <SelectItem value="whatsapp">WhatsApp</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={outcome} onValueChange={setOutcome}>
+          <Select value={outcome} onValueChange={(v) => update({ outcome: v })}>
             <SelectTrigger className="w-44">
               <SelectValue />
             </SelectTrigger>
@@ -340,7 +324,7 @@ export default function CallsPage() {
             </SelectContent>
           </Select>
           {(users.data?.results.length ?? 0) > 0 && (
-            <Select value={by} onValueChange={setBy}>
+            <Select value={by} onValueChange={(v) => update({ by: v })}>
               <SelectTrigger className="w-44">
                 <SelectValue />
               </SelectTrigger>
@@ -354,21 +338,21 @@ export default function CallsPage() {
               </SelectContent>
             </Select>
           )}
+          <Button variant="ghost" size="sm" onClick={() => setParams({})}>Clear filters</Button>
         </div>
 
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">When</TableHead>
-                <TableHead>Lead</TableHead>
+                <TableHead className="pl-6"><Button variant="ghost" size="sm" onClick={() => sort("call_timestamp")}>When {ordering.endsWith("call_timestamp") && (ordering.startsWith("-") ? <ArrowDown /> : <ArrowUp />)}</Button></TableHead>
                 <TableHead>Direction</TableHead>
-                <TableHead>Duration</TableHead>
-                <TableHead>Outcome</TableHead>
+                <TableHead>Lead</TableHead>
+                <TableHead>Phone</TableHead>
                 <TableHead>By</TableHead>
-                <TableHead>Notes</TableHead>
-                <TableHead className="pr-6">Next follow-up</TableHead>
-                <TableHead><span className="sr-only">Details</span></TableHead>
+                <TableHead><Button variant="ghost" size="sm" onClick={() => sort("duration_seconds")}>Duration {ordering.endsWith("duration_seconds") && (ordering.startsWith("-") ? <ArrowDown /> : <ArrowUp />)}</Button></TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead>Recording</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -388,7 +372,7 @@ export default function CallsPage() {
               {!list.isLoading && !list.isError && rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={COLS} className="text-muted-foreground py-10 text-center">
-                    No calls.
+                    {search || from || to || direction !== "all" || outcome !== "all" || by !== "all" ? "No calls match these filters." : "No calls yet."}
                   </TableCell>
                 </TableRow>
               )}
@@ -398,7 +382,7 @@ export default function CallsPage() {
             </TableBody>
           </Table>
         </div>
-        <Pager page={page} count={count} shown={rows.length} onPage={setPage} />
+        <Pager page={page} count={count} shown={rows.length} onPage={(next) => update({ page: String(next) }, false)} />
       </div>
     </div>
   );

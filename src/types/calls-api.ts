@@ -11,6 +11,7 @@ export interface ApiCall {
   caller: string;
   phone_number: string;
   duration_seconds: number;
+  duration_formatted?: string;
   outcome: string | null;
   notes: string | null;
   recording_url: string | null;
@@ -23,6 +24,9 @@ export interface ApiCall {
 }
 
 export interface CallsFilters {
+  ordering?: string;
+  call_timestamp__gte?: string;
+  call_timestamp__lte?: string;
   search?: string;
   direction?: "inbound" | "outbound" | "whatsapp";
   outcome?: string;
@@ -40,6 +44,14 @@ export interface CallsParams extends CallsFilters {
 
 /** GET /api/calls/summary/ — totals for the same filters. */
 export interface CallsSummary {
+  total_calls: number;
+  total_seconds: number;
+  total_formatted: string;
+  avg_seconds: number;
+  connected_calls: number;
+  connect_rate: number;
+  by_day: { date: string; calls: number; seconds: number }[];
+  by_user: { user_id: number | null; name: string; calls: number; seconds: number }[];
   calls: number;
   leads: number;
   talk_seconds: number;
