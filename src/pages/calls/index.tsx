@@ -274,11 +274,13 @@ export default function CallsPage() {
         <Kpi label="Leads called" value={s?.leads} loading={summary.isLoading} />
         <Kpi label="Talk time" value={talkTime(s?.talk_seconds)} loading={summary.isLoading} />
         <Kpi
-          label="Average call"
-          value={s?.average_seconds ? formatDuration(s.average_seconds) : "—"}
+          label="Top caller"
+          value={s?.top_caller?.caller ?? "—"}
+          sub={s?.top_caller ? `${s.top_caller.count} calls` : undefined}
           loading={summary.isLoading}
         />
       </div>
+      {summary.isError && <p role="alert" className="text-sm text-destructive">Could not load call statistics. <Button variant="ghost" size="sm" onClick={() => void summary.refetch()}>Retry</Button></p>}
 
       <div className="bg-card overflow-hidden rounded-lg border">
         <div className="flex flex-wrap items-center gap-2 border-b p-4">

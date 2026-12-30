@@ -46,4 +46,5 @@ export interface CallsSummary {
   average_seconds: number;
   inbound: number;
   outbound: number;
+  top_caller: { caller: string; count: number } | null;
 }
