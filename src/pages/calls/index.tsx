@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/table";
 import { useRole } from "@/context/role";
 import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
+import { CallDetailsDialog } from "./call-details-dialog";
 import { useCalls, useCallsSummary } from "@/hooks/use-calls";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { useUsers } from "@/hooks/use-users";
@@ -42,7 +43,7 @@ import { cn } from "@/lib/utils";
 import type { ApiCall, CallsFilters } from "@/types/calls-api";
 
 const PAGE_SIZE = 20;
-const COLS = 8;
+const COLS = 9;
 
 /** 90 → "1 min 30 sec", 8100 → "2 h 15 min". */
 function talkTime(seconds: number | undefined) {
@@ -86,7 +87,7 @@ function Kpi({
   );
 }
 
-function CallRow({ call }: { call: ApiCall }) {
+function CallRow({ call, onDetails }: { call: ApiCall; onDetails: () => void }) {
   const outbound = call.direction === "outbound";
   const whatsapp = call.direction === "whatsapp";
   const DirectionIcon = whatsapp ? MessageCircle : outbound ? PhoneOutgoing : PhoneIncoming;
@@ -162,6 +163,7 @@ function CallRow({ call }: { call: ApiCall }) {
           "—"
         )}
       </TableCell>
+      <TableCell><Button variant="ghost" size="sm" onClick={onDetails}>Details</Button></TableCell>
     </TableRow>
   );
 }
@@ -208,6 +210,7 @@ export default function CallsPage() {
   const users = useUsers(1, 100, "", true);
   const { can } = useRole();
   const [adding, setAdding] = useState(false);
+  const [selectedCall, setSelectedCall] = useState<ApiCall | null>(null);
 
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -259,6 +262,7 @@ export default function CallsPage() {
       </div>
 
       <LogCallDialog open={adding} onClose={() => setAdding(false)} pickLead />
+      <CallDetailsDialog call={selectedCall} onClose={() => setSelectedCall(null)} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
@@ -341,6 +345,7 @@ export default function CallsPage() {
                 <TableHead>By</TableHead>
                 <TableHead>Notes</TableHead>
                 <TableHead className="pr-6">Next follow-up</TableHead>
+                <TableHead><span className="sr-only">Details</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -352,7 +357,12 @@ export default function CallsPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-              {!list.isLoading && rows.length === 0 && (
+              {list.isError && (
+                <TableRow><TableCell colSpan={COLS} className="py-8 text-center">
+                  Could not load calls. <Button variant="ghost" size="sm" onClick={() => void list.refetch()}>Retry</Button>
+                </TableCell></TableRow>
+              )}
+              {!list.isLoading && !list.isError && rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={COLS} className="text-muted-foreground py-10 text-center">
                     No calls.
@@ -360,7 +370,7 @@ export default function CallsPage() {
                 </TableRow>
               )}
               {rows.map((c) => (
-                <CallRow key={c.id} call={c} />
+                <CallRow key={c.id} call={c} onDetails={() => setSelectedCall(c)} />
               ))}
             </TableBody>
           </Table>
