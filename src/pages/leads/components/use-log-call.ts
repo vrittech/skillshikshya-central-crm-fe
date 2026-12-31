@@ -1,10 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import { useRef } from "react";
 import type { RecordedAudio } from "@/components/voice-recorder";
 import { useAuth } from "@/context/auth";
 import { useAddCall, useUploadCallRecording } from "@/hooks/use-leads";
+import { fieldErrorsOf } from "@/lib/api";
 import { fileSeconds } from "@/lib/audio-waveform";
-import { parseCallTime } from "@/lib/call-time";
+import { minutesText } from "@/lib/call-minutes";
+import { parseDurationToSeconds } from "@/lib/call-time";
 import { followUpIso } from "@/lib/leads-format";
 import type { ApiCallDirection, ApiNextBatchBody } from "@/types/leads-api";
 
@@ -27,7 +30,7 @@ export interface CallDraft {
   action: number | null;
   /** The lead status picked as the outcome (its id), or empty. */
   outcome: string;
-  /** As typed: "5" is 5 min, "1.5" or "1:5" is 1 min 50 sec (lib/call-time.ts). */
+  /** As typed: "4:19", "4.19", "4m19s" or "259" are all 259 seconds (lib/call-time.ts). */
   duration: string;
   recording: CallRecording;
   /** When the call was made; empty means now. */
@@ -43,6 +46,23 @@ export interface CallDraft {
   switchCourse?: number | null;
   /** The toast once saved, in place of "Call logged". */
   savedMessage?: string;
+}
+
+/**
+ * A refusal that belongs under the Duration field: a length the server can't
+ * read, or not enough call minutes ("required 270 seconds, available 120 seconds").
+ */
+export function durationErrorOf(error: unknown): string | undefined {
+  const fields = fieldErrorsOf(error);
+  const field = fields.duration_input ?? fields.duration_seconds;
+  if (field) return field;
+  if (!axios.isAxiosError(error)) return undefined;
+  const sent: unknown = (error.response?.data as { detail?: unknown } | undefined)?.detail;
+  const detail = Array.isArray(sent) ? String(sent[0]) : typeof sent === "string" ? sent : "";
+  if (!/insufficient call minutes/i.test(detail)) return undefined;
+  const figures = /required (\d+) seconds, available (\d+) seconds/i.exec(detail);
+  if (!figures) return detail;
+  return `Not enough call minutes: this call needs ${minutesText(Number(figures[1]))} and you have ${minutesText(Number(figures[2]))} left.`;
 }
 
 export const EMPTY_CALL: CallDraft = {
@@ -72,7 +92,7 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   /** `onError` gets the error too (the hook toasts it), e.g. to show a field's message. */
   async function log(call: CallDraft, onError?: (error: unknown) => void): Promise<boolean> {
     if (lead?.apiId == null) return false;
-    const seconds = parseCallTime(call.duration);
+    const seconds = parseDurationToSeconds(call.duration);
     if (seconds == null) return false;
     message.current = call.savedMessage;
     let saved;

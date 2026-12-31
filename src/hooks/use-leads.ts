@@ -12,6 +12,7 @@ import { celebrate } from "@/lib/celebrate";
 import { isJoinType } from "@/lib/join-type";
 import { isOrigin } from "@/lib/lead-origin";
 import { phoneMatchOf } from "@/lib/phone-match";
+import { minutesText } from "@/lib/call-minutes";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   adaptApiCall,
@@ -423,11 +424,16 @@ export function useAddCall(
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: (data, payload) => {
+      const text = typeof done === "function" ? done(payload) : done;
+      // The reply says what is left of the user's call minutes.
+      const left = data.remaining_seconds != null ? ` · ${minutesText(data.remaining_seconds)} left` : "";
+      toast.success(`${text}${left}`);
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
+      // The call used call minutes: the balance and its history.
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
     },

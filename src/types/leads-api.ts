@@ -303,6 +303,10 @@ export interface ApiLeadCall {
   created_by?: number | null;
   created_by_name?: string;
   created_at: string;
+  /** In the reply to logging a call: the call minutes it used, in seconds. */
+  seconds_used?: number;
+  /** In the reply to logging a call: the user's call minutes left, in seconds (null for a WhatsApp call). */
+  remaining_seconds?: number | null;
 }
 
 export interface ApiCallRecording {
