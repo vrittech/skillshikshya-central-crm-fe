@@ -212,7 +212,10 @@ export interface ApiTrainingPayment {
 
 export type TrainingPaymentInput = Pick<ApiTrainingPayment, "date" | "amount" | "tds" | "account" | "reference" | "note">;
 
-/** Someone who teaches our trainings: outside, or one of the team (in-house). */
+/**
+ * A mentor: outside (external, paid per session) or one of the team (internal /
+ * in-house, whose sessions are only counted). Every workspace has its own.
+ */
 export interface ApiMentor {
   id: number;
   name: string;
@@ -222,19 +225,30 @@ export interface ApiMentor {
   in_house: boolean;
   user: number | null;
   user_name: string | null;
+  /** B2B only: in-house hours on trainings. */
   hourly_rate: string | null;
+  /** Same as in_house, in words. */
+  kind?: "external" | "internal";
+  /** External: what a session is paid. Internal: blank uses the external average. */
+  rate_per_session?: string | null;
   notes: string;
   is_active: boolean;
   created_at: string;
+  /** B2B training costs only. */
   costs_count: number;
   paid_total: string;
   to_pay_total: string;
+  /** Course batch payments (every workspace). */
+  batch_payments_count?: number;
+  batch_paid_total?: string;
+  batch_to_pay_total?: string;
+  batch_counted_total?: string;
 }
 
 export type MentorInput = Pick<
   ApiMentor,
   "name" | "phone" | "email" | "courses" | "in_house" | "user" | "hourly_rate" | "notes" | "is_active"
->;
+> & { rate_per_session?: string | null };
 
 export type MentorCostStatus = "to_pay" | "paid";
 

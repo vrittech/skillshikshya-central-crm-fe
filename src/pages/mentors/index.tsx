@@ -1,4 +1,5 @@
-import { CheckCircle2, PencilLine, Plus, Search, Trash2 } from "lucide-react";
+import axios from "axios";
+import { CheckCircle2, PencilLine, Plus, Power, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chip } from "@/components/chips";
@@ -9,20 +10,24 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useRole } from "@/context/role";
+import { useWorkspace } from "@/context/workspace";
 import {
   useDeleteMentor,
   useMentorCostSummary,
@@ -38,25 +43,37 @@ import { cn } from "@/lib/utils";
 import { useTeam } from "@/hooks/use-team";
 import { TrainingSheet } from "@/pages/trainings/training-sheet";
 import type { ApiMentor, MentorCostStatus, MentorInput } from "@/types/b2b";
+import { BatchMentorPayments } from "./batch-payments";
 
 type Tab = "payments" | "people";
 
-/** Mentors: what we owe and paid them per training, and the list of mentors. */
+/**
+ * Mentors. B2B: what we owe and paid them per training, and the list of mentors.
+ * Every other workspace: the mentors, and what their course batches pay them
+ * month by month (external) or count (internal).
+ */
 export default function MentorsPage() {
   const { can } = useRole();
-  const [tab, setTab] = useState<Tab>(can("trainings.view") ? "payments" : "people");
+  const { isB2B } = useWorkspace();
+  const tabs = (
+    isB2B
+      ? ([
+          ["payments", "Payments", can("trainings.view")],
+          ["people", "Mentors", can("mentors.view")],
+        ] as const)
+      : ([
+          ["people", "Mentors", can("mentors.view")],
+          ["payments", "Payments", can("mentor_payments.view")],
+        ] as const)
+  ).filter(([, , ok]) => ok);
+  const [picked, setTab] = useState<Tab | null>(null);
+  // The first tab the user may see, until they pick one (the workspace can change under us).
+  const tab: Tab | undefined = tabs.find(([key]) => key === picked)?.[0] ?? tabs[0]?.[0];
   return (
     <div className="space-y-6">
       <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Mentors</h1>
       <div className="bg-muted flex w-fit rounded-full p-0.5" role="tablist">
-        {(
-          [
-            ["payments", "Payments", can("trainings.view")],
-            ["people", "Mentors", can("mentors.view")],
-          ] as const
-        )
-          .filter(([, , ok]) => ok)
-          .map(([key, label]) => (
+        {tabs.map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -72,7 +89,7 @@ export default function MentorsPage() {
             </button>
           ))}
       </div>
-      {tab === "payments" ? <Payments /> : <People />}
+      {tab === "payments" ? isB2B ? <Payments /> : <BatchMentorPayments /> : tab === "people" ? <People /> : null}
     </div>
   );
 }
@@ -217,8 +234,36 @@ function Payments() {
 
 /* ----------------------------------------------------------------- people */
 
+/** Their course batch payments, for the list. */
+function batchCells(m: ApiMentor) {
+  return {
+    paid: Number(m.batch_paid_total ?? 0),
+    toPay: Number(m.batch_to_pay_total ?? 0),
+    counted: Number(m.batch_counted_total ?? 0),
+  };
+}
+
+/** The mentor as a save body, e.g. to switch them off. */
+function inputOf(m: ApiMentor): MentorInput {
+  return {
+    name: m.name,
+    phone: m.phone,
+    email: m.email,
+    courses: m.courses,
+    in_house: m.in_house,
+    user: m.user,
+    hourly_rate: m.hourly_rate,
+    rate_per_session: m.rate_per_session ?? null,
+    notes: m.notes,
+    is_active: m.is_active,
+  };
+}
+
 function People() {
   const { can } = useRole();
+  const { isB2B } = useWorkspace();
+  const save = useSaveMentor();
+  const [switchOff, setSwitchOff] = useState<{ mentor: ApiMentor; why: string } | null>(null);
   const [searchText, setSearchText] = useState("");
   const search = useDebouncedValue(searchText.trim(), 300);
   const [showOff, setShowOff] = useState(false);
@@ -262,52 +307,117 @@ function People() {
           <TableHeader>
             <TableRow>
               <TableHead>Mentor</TableHead>
+              {!isB2B && <TableHead>Kind</TableHead>}
               <TableHead>Teaches</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Email</TableHead>
+              {isB2B ? (
+                <>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Email</TableHead>
+                </>
+              ) : (
+                <>
+                  <TableHead className="text-right">Rate per session</TableHead>
+                  <TableHead className="text-right">Payments</TableHead>
+                </>
+              )}
               <TableHead className="text-right">Paid</TableHead>
-              <TableHead className="text-right">To pay</TableHead>
-              <TableHead className="w-20" />
+              <TableHead className="text-right">{isB2B ? "To pay" : "To pay / Counted"}</TableHead>
+              <TableHead className="w-24" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((m) => (
-              <TableRow key={m.id} className={cn(!m.is_active && "opacity-60")}>
-                <TableCell>
-                  <p className="font-medium">{m.name}</p>
-                  <p className="text-muted-foreground text-xs">
-                    {[
-                      m.in_house && `In-house · ${money(Number(m.hourly_rate ?? 0) || IN_HOUSE_HOURLY_RATE)}/h`,
-                      !m.in_house && m.hourly_rate && `${money(m.hourly_rate)}/h`,
-                      !m.is_active && "Switched off",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </TableCell>
-                <TableCell className="max-w-56 text-sm whitespace-normal">{m.courses || "—"}</TableCell>
-                <TableCell className="text-sm">{m.phone ? formatPhone(m.phone) : "—"}</TableCell>
-                <TableCell className="text-sm">{m.email || "—"}</TableCell>
-                <TableCell className="text-right text-sm tabular-nums">{Number(m.paid_total) ? money(m.paid_total) : "—"}</TableCell>
-                <TableCell className={cn("text-right text-sm tabular-nums", Number(m.to_pay_total) > 0 && "text-amber-700")}>
-                  {Number(m.to_pay_total) ? money(m.to_pay_total) : "—"}
-                </TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    {can("mentors.edit") && (
-                      <Button size="icon" variant="ghost" className="size-8" aria-label="Edit" onClick={() => setDialog({ mentor: m })}>
-                        <PencilLine />
-                      </Button>
-                    )}
-                    {can("mentors.delete") && m.costs_count === 0 && (
-                      <Button size="icon" variant="ghost" className="size-8" aria-label="Delete" onClick={() => setDeleting(m)}>
-                        <Trash2 className="text-destructive" />
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+            {rows.map((m) => {
+              const b = batchCells(m);
+              const hasPayments = m.costs_count + (m.batch_payments_count ?? 0) > 0;
+              return (
+                <TableRow key={m.id} className={cn(!m.is_active && "opacity-60")}>
+                  <TableCell>
+                    <p className="font-medium">{m.name}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {[
+                        isB2B && m.in_house && `In-house · ${money(Number(m.hourly_rate ?? 0) || IN_HOUSE_HOURLY_RATE)}/h`,
+                        isB2B && !m.in_house && m.hourly_rate && `${money(m.hourly_rate)}/h`,
+                        !isB2B && m.phone && formatPhone(m.phone),
+                        !m.is_active && "Switched off",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </TableCell>
+                  {!isB2B && (
+                    <TableCell>
+                      <Badge variant={m.in_house ? "secondary" : "outline"}>{m.in_house ? "Internal" : "External"}</Badge>
+                    </TableCell>
+                  )}
+                  <TableCell className="max-w-56 text-sm whitespace-normal">{m.courses || "—"}</TableCell>
+                  {isB2B ? (
+                    <>
+                      <TableCell className="text-sm">{m.phone ? formatPhone(m.phone) : "—"}</TableCell>
+                      <TableCell className="text-sm">{m.email || "—"}</TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">{Number(m.paid_total) ? money(m.paid_total) : "—"}</TableCell>
+                      <TableCell className={cn("text-right text-sm tabular-nums", Number(m.to_pay_total) > 0 && "text-amber-700")}>
+                        {Number(m.to_pay_total) ? money(m.to_pay_total) : "—"}
+                      </TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell className="text-right text-sm tabular-nums">
+                        {m.rate_per_session != null && m.rate_per_session !== "" ? (
+                          money(m.rate_per_session)
+                        ) : m.in_house ? (
+                          <span className="text-muted-foreground text-xs">External average</span>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">{m.batch_payments_count || "—"}</TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">{b.paid ? money(b.paid) : "—"}</TableCell>
+                      {m.in_house ? (
+                        <TableCell className="text-right text-sm tabular-nums">
+                          {b.counted ? (
+                            <>
+                              {money(b.counted)} <span className="text-muted-foreground text-xs">counted</span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                      ) : (
+                        <TableCell className={cn("text-right text-sm tabular-nums", b.toPay > 0 && "text-amber-700")}>
+                          {b.toPay ? money(b.toPay) : "—"}
+                        </TableCell>
+                      )}
+                    </>
+                  )}
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      {can("mentors.edit") && (
+                        <Button size="icon" variant="ghost" className="size-8" aria-label="Edit" onClick={() => setDialog({ mentor: m })}>
+                          <PencilLine />
+                        </Button>
+                      )}
+                      {can("mentors.delete") && !hasPayments && (
+                        <Button size="icon" variant="ghost" className="size-8" aria-label="Delete" onClick={() => setDeleting(m)}>
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      )}
+                      {can("mentors.edit") && hasPayments && m.is_active && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-8"
+                          aria-label="Switch off"
+                          title="Has payments, so it can't be deleted. Switch it off instead."
+                          onClick={() => setSwitchOff({ mentor: m, why: "" })}
+                        >
+                          <Power className="text-muted-foreground" />
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -322,11 +432,44 @@ function People() {
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90 text-white"
               onClick={() => {
-                if (deleting) remove.mutate(deleting.id);
+                const m = deleting;
+                if (m) {
+                  remove.mutate(m.id, {
+                    // "This mentor has 2 payments. Switch them off instead." The hook toasts it too.
+                    onError: (e) => {
+                      if (axios.isAxiosError(e) && e.response?.status === 400 && can("mentors.edit") && m.is_active) {
+                        const detail = (e.response.data as { detail?: string } | undefined)?.detail ?? "";
+                        setSwitchOff({ mentor: m, why: detail });
+                      }
+                    },
+                  });
+                }
                 setDeleting(null);
               }}
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={switchOff != null} onOpenChange={(o) => !o && setSwitchOff(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch off {switchOff?.mentor.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {switchOff?.why || "They have payments, so they can't be deleted."} Their payments stay; they just
+              can't be picked for new ones. You can switch them on again from Edit.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (switchOff) save.mutate({ id: switchOff.mentor.id, body: { ...inputOf(switchOff.mentor), is_active: false } });
+                setSwitchOff(null);
+              }}
+            >
+              Switch off
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -343,9 +486,13 @@ const EMPTY: MentorInput = {
   in_house: false,
   user: null,
   hourly_rate: null,
+  rate_per_session: null,
   notes: "",
   is_active: true,
 };
+
+/** "1386.00" → "1386" for the input. */
+const rateText = (v: string | null | undefined) => (v != null && v !== "" ? String(Number(v)) : null);
 
 function MentorDialog({ open, mentor, onClose }: { open: boolean; mentor: ApiMentor | null; onClose: () => void }) {
   return (
@@ -358,6 +505,7 @@ function MentorDialog({ open, mentor, onClose }: { open: boolean; mentor: ApiMen
 }
 
 function MentorForm({ mentor, onClose }: { mentor: ApiMentor | null; onClose: () => void }) {
+  const { isB2B } = useWorkspace();
   const save = useSaveMentor();
   const team = useTeam();
   const [form, setForm] = useState<MentorInput>(() =>
@@ -369,13 +517,15 @@ function MentorForm({ mentor, onClose }: { mentor: ApiMentor | null; onClose: ()
           courses: mentor.courses,
           in_house: mentor.in_house,
           user: mentor.user,
-          hourly_rate: mentor.hourly_rate != null ? String(Number(mentor.hourly_rate)) : null,
+          hourly_rate: rateText(mentor.hourly_rate),
+          rate_per_session: rateText(mentor.rate_per_session),
           notes: mentor.notes,
           is_active: mentor.is_active,
         }
       : EMPTY,
   );
   const [error, setError] = useState("");
+  const [rateError, setRateError] = useState("");
   const set = <K extends keyof MentorInput>(key: K, v: MentorInput[K]) => {
     setForm((f) => ({ ...f, [key]: v }));
     setError("");
@@ -384,6 +534,11 @@ function MentorForm({ mentor, onClose }: { mentor: ApiMentor | null; onClose: ()
   function submit() {
     if (!form.name.trim()) {
       setError("Enter the name.");
+      return;
+    }
+    const rate = form.rate_per_session?.trim() ?? "";
+    if (rate && !/^\d+(\.\d{1,2})?$/.test(rate)) {
+      setRateError("Enter an amount of 0 or more.");
       return;
     }
     save.mutate(
@@ -397,10 +552,18 @@ function MentorForm({ mentor, onClose }: { mentor: ApiMentor | null; onClose: ()
           courses: form.courses.trim(),
           notes: form.notes.trim(),
           hourly_rate: form.hourly_rate?.trim() || null,
+          rate_per_session: rate || null,
           user: form.in_house ? form.user : null,
         },
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: onClose,
+        onError: (e) => {
+          const data = axios.isAxiosError(e) ? (e.response?.data as Record<string, unknown> | undefined) : undefined;
+          const r = data?.rate_per_session;
+          if (r) setRateError(Array.isArray(r) ? String(r[0]) : String(r));
+        },
+      },
     );
   }
 
@@ -441,20 +604,50 @@ function MentorForm({ mentor, onClose }: { mentor: ApiMentor | null; onClose: ()
           <Label htmlFor="mentor-email">Email</Label>
           <Input id="mentor-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <Checkbox checked={form.in_house} onCheckedChange={(on) => set("in_house", on === true)} />
-          In-house
-        </label>
-        <div className="grid gap-2">
-          <Label htmlFor="mentor-rate">Per hour</Label>
-          <Input
-            id="mentor-rate"
-            inputMode="decimal"
-            value={form.hourly_rate ?? ""}
-            onChange={(e) => set("hourly_rate", e.target.value.replace(/[^\d.]/g, ""))}
-            placeholder={form.in_house ? String(IN_HOUSE_HOURLY_RATE) : ""}
-          />
+        <div className="grid content-start gap-2">
+          <Label htmlFor="mentor-kind">Kind</Label>
+          <Select value={form.in_house ? "internal" : "external"} onValueChange={(v) => set("in_house", v === "internal")}>
+            <SelectTrigger id="mentor-kind">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="external">External</SelectItem>
+              <SelectItem value="internal">Internal (team member)</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
+        <div className="grid content-start gap-2">
+          <Label htmlFor="mentor-session-rate">Rate per session (Rs)</Label>
+          <Input
+            id="mentor-session-rate"
+            inputMode="decimal"
+            value={form.rate_per_session ?? ""}
+            aria-invalid={!!rateError}
+            onChange={(e) => {
+              set("rate_per_session", e.target.value.replace(/[^\d.]/g, ""));
+              setRateError("");
+            }}
+          />
+          {rateError ? (
+            <p className="text-destructive text-xs">{rateError}</p>
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              {form.in_house ? "Leave blank to use the external mentors' average." : "What a session is paid."}
+            </p>
+          )}
+        </div>
+        {isB2B && (
+          <div className="grid gap-2">
+            <Label htmlFor="mentor-rate">Per hour (trainings)</Label>
+            <Input
+              id="mentor-rate"
+              inputMode="decimal"
+              value={form.hourly_rate ?? ""}
+              onChange={(e) => set("hourly_rate", e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder={form.in_house ? String(IN_HOUSE_HOURLY_RATE) : ""}
+            />
+          </div>
+        )}
         {form.in_house && team.length > 0 && (
           <div className="grid gap-2 sm:col-span-2">
             <Label>Team member</Label>

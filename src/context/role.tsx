@@ -79,6 +79,12 @@ export type Capability =
   | "mentors.add"
   | "mentors.edit"
   | "mentors.delete"
+  // Mentor payments of course batches, in every workspace.
+  | "mentor_payments.view"
+  | "mentor_payments.add"
+  | "mentor_payments.change"
+  | "mentor_payments.delete"
+  | "mentors.page" // open Mentors: the people or the payments
   // B2B: expenses (sponsorships, trips, fuel, software…).
   | "expenses.view"
   | "expenses.add"
@@ -224,6 +230,11 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "mentors.add": "lead.add_mentor",
   "mentors.edit": "lead.change_mentor",
   "mentors.delete": "lead.delete_mentor",
+  "mentor_payments.view": "lead.view_mentorpayment",
+  "mentor_payments.add": "lead.add_mentorpayment",
+  "mentor_payments.change": "lead.change_mentorpayment",
+  "mentor_payments.delete": "lead.delete_mentorpayment",
+  "mentors.page": ["lead.view_mentor", "lead.view_mentorpayment"],
   "expenses.view": "lead.view_expense",
   "expenses.add": "lead.add_expense",
   "expenses.edit": "lead.change_expense",

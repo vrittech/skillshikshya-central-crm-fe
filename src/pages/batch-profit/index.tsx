@@ -39,11 +39,14 @@ function Kpi({
   value,
   loading,
   loss,
+  hint,
 }: {
   label: string;
   value: string | number | undefined;
   loading: boolean;
   loss?: boolean;
+  /** A small line under the value, e.g. what the costs include. */
+  hint?: string | null;
 }) {
   return (
     <Card className="gap-2 py-5">
@@ -54,7 +57,10 @@ function Kpi({
         {loading ? (
           <Skeleton className="h-8 w-24" />
         ) : (
-          <p className={cn("text-2xl font-semibold tabular-nums", loss && "text-destructive")}>{value ?? 0}</p>
+          <>
+            <p className={cn("text-2xl font-semibold tabular-nums", loss && "text-destructive")}>{value ?? 0}</p>
+            {hint && <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">{hint}</p>}
+          </>
         )}
       </CardContent>
     </Card>
@@ -169,6 +175,9 @@ function BatchCard({ row: r, onOpen }: { row: BatchProfitRow; onOpen: () => void
       </div>
       <div className="mt-auto space-y-2">
         <MoneyStrip collected={r.collected} costs={r.costs} profit={r.profit} />
+        {Number(r.mentor_costs ?? 0) > 0 && (
+          <p className="text-muted-foreground text-xs tabular-nums">Costs include mentors {money(r.mentor_costs)}</p>
+        )}
         <div className="flex items-center justify-between gap-2">
           <MarginBadge margin={r.margin} />
           {atClose != null && (
@@ -251,6 +260,11 @@ export default function BatchProfitPage() {
 
   // The figures on top: every batch, or the open course's.
   const s = courseId != null ? course : data?.summary;
+  // Mentor payments inside the costs: the report's total, or the open course's batches added up.
+  const mentorCosts =
+    courseId != null
+      ? (data?.results ?? []).filter((r) => r.course === courseId).reduce((t, r) => t + Number(r.mentor_costs ?? 0), 0)
+      : Number(data?.summary?.mentor_costs ?? 0);
   const shownCourses = courses.filter((c) => !wanted || c.course_name.toLowerCase().includes(wanted));
   const shownBatches = (data?.results ?? []).filter(
     (r) =>
@@ -291,7 +305,12 @@ export default function BatchProfitPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Collected" value={s && money(s.collected)} loading={isLoading} />
-        <Kpi label="Costs" value={s && money(s.costs)} loading={isLoading} />
+        <Kpi
+          label="Costs"
+          value={s && money(s.costs)}
+          loading={isLoading}
+          hint={mentorCosts > 0 ? `Mentors ${formatNPR(mentorCosts)}` : null}
+        />
         <Kpi label="Profit" value={s && money(s.profit)} loading={isLoading} loss={!!s && Number(s.profit) < 0} />
         <Kpi label="Due" value={s && money(s.owed)} loading={isLoading} />
       </div>
