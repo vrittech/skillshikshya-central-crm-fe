@@ -227,6 +227,9 @@ export interface Lead {
   origin?: ApiLeadOrigin;
   /** Joins as Normal, JRP or OTJ. */
   joinType?: JoinType;
+  /** JRP only: the batch picked at Add student. */
+  preferredBatchId?: number | null;
+  preferredBatchName?: string | null;
   /** The OTJ batches the lead is in, newest first. */
   otj?: ApiLeadOtj[];
   /** Who added the lead in the CRM (none for the website, chat or an import). */

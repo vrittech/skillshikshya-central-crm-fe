@@ -35,6 +35,8 @@ export interface LeadFormState {
   join_type: JoinType;
   /** OTJ: the OTJ batch to add the lead to after saving ("" = none). */
   otj_batch: string;
+  /** JRP: the course batch they'll sit in ("" = none), a batch of primary_course. */
+  preferred_batch: string;
 }
 
 export const EMPTY_LEAD_FORM: LeadFormState = {
@@ -65,6 +67,7 @@ export const EMPTY_LEAD_FORM: LeadFormState = {
   cd_institution: "",
   join_type: "normal",
   otj_batch: "",
+  preferred_batch: "",
 };
 
 /**
@@ -116,6 +119,8 @@ export function leadPayloadOf(form: LeadFormState): ApiLeadPayload {
     heard_from: form.heard_from.trim() || null,
     visited_office: form.visited_office,
     join_type: form.join_type,
+    // Only a JRP lead with a course keeps a batch; anything else clears it.
+    preferred_batch: form.join_type === "jrp" && form.primary_course ? num(form.preferred_batch) : null,
     custom_data: buildCustomDataPayload(customData),
   };
 }

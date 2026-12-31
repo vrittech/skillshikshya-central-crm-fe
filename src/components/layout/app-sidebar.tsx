@@ -28,7 +28,7 @@ import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
 
 export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user, hasPerm } = useAuth();
+  const { hasPerm } = useAuth();
   const { canAll } = useRole();
   const { isB2B } = useWorkspace();
   const [collapsed, setCollapsed] = useState<boolean>(
@@ -39,8 +39,8 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
     window.localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
   }, [collapsed]);
 
-  // Links follow the user's permissions; some are staff only.
-  const visible = (item: NavItem) => navItemVisible(item, !!user?.is_staff, canAll, hasPerm);
+  // Links follow the user's rights.
+  const visible = (item: NavItem) => navItemVisible(item, canAll, hasPerm);
   const groups = navGroupsFor(isB2B)
     .map((group) => ({ ...group, items: group.items.filter(visible) }))
     .filter((group) => group.items.length > 0);

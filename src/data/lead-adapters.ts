@@ -229,6 +229,8 @@ export function adaptApiLead(api: ApiLead): Lead {
     visitedOffice: api.visited_office ?? false,
     origin: api.origin,
     joinType: api.join_type,
+    preferredBatchId: api.preferred_batch ?? null,
+    preferredBatchName: api.preferred_batch_name ?? null,
     otj: api.otj ?? [],
     createdByName: api.created_by_name ?? undefined,
     provinceId: api.province ?? null,

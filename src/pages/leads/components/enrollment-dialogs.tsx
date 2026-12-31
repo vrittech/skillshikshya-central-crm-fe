@@ -1,4 +1,4 @@
-import { GraduationCap } from "lucide-react";
+import { ChevronDown, GraduationCap } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useAddPayment, useLeadEnrollments, useUpdateEnrollment } from "@/hooks/use-leads";
 import type { ApiEnrollment, ApiEnrollmentPayload, ApiPaymentPayload } from "@/types/leads-api";
 import { formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
+import { fieldErrorsOf } from "@/lib/api";
 import { batchOption, localToday, takesNoOne } from "@/lib/seats";
 import { EnrollDialog } from "./enroll-dialog";
 import { lastAccount } from "@/lib/last-account";
@@ -351,7 +352,30 @@ function PaymentForm({
   const [account, setAccount] = useState<number | null>(lastAccount);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const amountError = amount ? paymentAmountError(amount, left) : left != null && left <= 0 ? "Nothing left to pay" : null;
+  // More discount given with this payment: needs the money entries right too.
+  const canDiscount = can("money.adjust");
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [discount, setDiscount] = useState("");
+  const [discountReason, setDiscountReason] = useState("");
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
+  const hasDiscount = discountNum > 0;
+  // What can be paid now: what is left, less the discount given with it.
+  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  const discountError =
+    canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
+      ? "A discount must be more than 0."
+      : left != null && hasDiscount && discountNum > left
+        ? `More than left to pay (${formatNPR(left)})`
+        : null;
+  const reasonMissing = hasDiscount && !discountReason.trim();
+  const amountError = amount
+    ? paymentAmountError(amount, leftAfter)
+    : leftAfter != null && leftAfter <= 0
+      ? hasDiscount
+        ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
+        : "Nothing left to pay"
+      : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
 
@@ -374,6 +398,10 @@ function PaymentForm({
       toast.error("Pick an account.");
       return;
     }
+    if (reasonMissing) {
+      toast.error("Say why the discount is given.");
+      return;
+    }
     const payload: ApiPaymentPayload = {
       amount,
       payment_date: paidAt,
@@ -381,8 +409,10 @@ function PaymentForm({
       status: "successful",
       transaction_reference: reference.trim(),
       notes: notes.trim(),
+      ...(hasDiscount ? { discount: String(discountNum), discount_reason: discountReason.trim() } : {}),
     };
-    addPayment.mutate(payload, { onSuccess: onClose });
+    setServerErrors({});
+    addPayment.mutate(payload, { onSuccess: onClose, onError: (e) => setServerErrors(fieldErrorsOf(e)) });
   }
 
   const noEnrollments = effectiveLeadId != null && !enrollmentsQ.isLoading && enrollments.length === 0;
@@ -452,8 +482,8 @@ function PaymentForm({
                 <Label htmlFor="payment-amount" required>
                   Amount
                 </Label>
-                {left != null && left > 0 && (
-                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(left))}>
+                {leftAfter != null && leftAfter > 0 && (
+                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(leftAfter))}>
                     Full
                   </PillButton>
                 )}
@@ -464,12 +494,20 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setServerErrors((p) => ({ ...p, amount: "" }));
+                }}
               />
-              {amountError ? (
-                <FieldError>{amountError}</FieldError>
+              {amountError || serverErrors.amount ? (
+                <FieldError>{amountError || serverErrors.amount}</FieldError>
               ) : (
-                left != null && <p className="text-muted-foreground text-xs">Left to pay {formatNPR(left)}</p>
+                left != null && (
+                  <p className="text-muted-foreground text-xs">
+                    Left to pay {formatNPR(left)}
+                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                  </p>
+                )
               )}
             </div>
             <div className="grid gap-2">
@@ -481,6 +519,61 @@ function PaymentForm({
                 onChange={(e) => setReference(e.target.value)}
               />
             </div>
+            {canDiscount && (
+              <div className="rounded-lg border sm:col-span-2">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium"
+                  aria-expanded={discountOpen}
+                  onClick={() => setDiscountOpen((o) => !o)}
+                >
+                  <span>
+                    Add discount
+                    {hasDiscount && (
+                      <span className="text-muted-foreground ml-2 font-normal">{formatNPR(discountNum)}</span>
+                    )}
+                  </span>
+                  <ChevronDown className={`size-4 transition-transform ${discountOpen ? "rotate-180" : ""}`} />
+                </button>
+                {discountOpen && (
+                  <div className="grid gap-4 border-t p-3 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                      <Label htmlFor="payment-discount">Discount amount</Label>
+                      <Input
+                        id="payment-discount"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        value={discount}
+                        onChange={(e) => {
+                          setDiscount(e.target.value);
+                          setServerErrors((p) => ({ ...p, discount: "" }));
+                        }}
+                      />
+                      <FieldError>{discountError || serverErrors.discount}</FieldError>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="payment-discount-reason" required={hasDiscount}>
+                        Reason
+                      </Label>
+                      <Input
+                        id="payment-discount-reason"
+                        placeholder="Why the discount is given"
+                        value={discountReason}
+                        onChange={(e) => {
+                          setDiscountReason(e.target.value);
+                          setServerErrors((p) => ({ ...p, discount_reason: "" }));
+                        }}
+                      />
+                      <FieldError>{serverErrors.discount_reason}</FieldError>
+                    </div>
+                    <p className="text-muted-foreground text-xs sm:col-span-2">
+                      Saved as a discount money entry, with the reason, before the payment.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="sm:col-span-2">
               <AccountChips value={account} onChange={setAccount} />
             </div>
@@ -511,7 +604,9 @@ function PaymentForm({
             loading={saving}
             variant="brand"
             onClick={submit}
-            disabled={saving || !!amountError || !effectiveEnrollmentId || account == null}
+            disabled={
+              saving || !!amountError || !!discountError || reasonMissing || !effectiveEnrollmentId || account == null
+            }
           >
             Record payment
           </Button>

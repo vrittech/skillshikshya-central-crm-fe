@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
+import { useRole } from "@/context/role";
 import { useGroups } from "@/hooks/use-groups";
 import { useDeleteUser, useUsers } from "@/hooks/use-users";
 import { apiErrorMessage } from "@/lib/api";
@@ -46,10 +47,18 @@ const PAGE_SIZE = 20;
 
 export default function UsersPage() {
   const { user: currentUser, hasPerm } = useAuth();
-  const isStaff = !!currentUser?.is_staff;
-  const isAdmin = isStaff || !!currentUser?.is_superuser;
-  // Changing a sign-in email: administrators do it, others with user rights ask for it.
-  const canChangeUsers = isAdmin || hasPerm("account.change_user");
+  const { can } = useRole();
+  // Every button follows a right; only the super admin's own row is special (§4).
+  const iAmSuper = !!currentUser?.is_super_admin;
+  const canViewUsers = can("users.view");
+  const canAddUsers = can("users.add");
+  const canChangeUsers = can("users.manage");
+  const canDeleteUsers = can("users.delete");
+  // Changing a sign-in email: with the approve right it changes at once, with Edit it is asked for.
+  const canApproveEmails = can("emails.approve_change");
+  const canChangeEmails = canChangeUsers || canApproveEmails;
+  const canTopUp = hasPerm("callminutes.add_callminutestransaction");
+  const canSeeMinutes = hasPerm("callminutes.view_callminutestransaction");
   const [changingEmail, setChangingEmail] = useState<User | null>(null);
 
   async function resendInvite(u: User) {
@@ -80,7 +89,8 @@ export default function UsersPage() {
   }, [search]);
 
   const { data, isLoading } = useUsers(page, PAGE_SIZE, debouncedSearch);
-  const groups = useGroups(isStaff);
+  // Every signed-in user can read the roles list.
+  const groups = useGroups(true);
   const deleteUser = useDeleteUser();
 
   async function handleExport() {
@@ -101,6 +111,16 @@ export default function UsersPage() {
   }, [groups.data]);
 
   const rows = data?.results ?? [];
+
+  // Only the super admin may change or delete the super admin's account.
+  const guarded = (u: User) => !!u.is_super_admin && !iAmSuper;
+  const canEdit = (u: User) => canChangeUsers && !guarded(u);
+  const canEmail = (u: User) => canChangeEmails && !guarded(u);
+  const canResend = (u: User) => canAddUsers && u.email_verified === false && !guarded(u);
+  const canDelete = (u: User) =>
+    canDeleteUsers && u.id !== currentUser?.id && !u.is_super_admin;
+  const rowActions = (u: User) =>
+    canEdit(u) || canEmail(u) || canResend(u) || canTopUp || canSeeMinutes || canDelete(u);
   const totalPages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
 
   return (
@@ -114,12 +134,12 @@ export default function UsersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {isStaff && (
+          {canViewUsers && (
             <Button loading={exporting} variant="outline" onClick={handleExport} disabled={exporting}>
               <Download /> Export CSV
             </Button>
           )}
-          {isStaff && (
+          {canAddUsers && (
             <Button aria-keyshortcuts="N"
               variant="brand"
               onClick={() => {
@@ -133,7 +153,7 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {canChangeUsers && <PendingEmailChanges canDecide={isAdmin} />}
+      {canViewUsers && canChangeEmails && <PendingEmailChanges canDecide={canApproveEmails} />}
 
       <div className="relative max-w-sm">
         <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -196,9 +216,9 @@ export default function UsersPage() {
                 </TableCell>
                 <TableCell className="text-muted-foreground">{u.designation || "—"}</TableCell>
                 <TableCell>
-                  {u.is_staff || u.is_superuser || (u.groups?.length ?? 0) > 0 ? (
+                  {u.is_super_admin || (u.groups?.length ?? 0) > 0 ? (
                     <div className="flex flex-wrap gap-1">
-                      {(u.is_staff || u.is_superuser) && <Badge variant="brand">Admin</Badge>}
+                      {u.is_super_admin && <Badge variant="brand">Super admin</Badge>}
                       {u.groups?.map((g) => (
                         <Badge key={g} variant="secondary">
                           {groupName.get(g) ?? `Role #${g}`}
@@ -219,7 +239,7 @@ export default function UsersPage() {
                   {u.daily_call_target_min != null ? `${u.daily_call_target_min} min/day` : "—"}
                 </TableCell>
                 <TableCell>
-                  {isStaff ? (
+                  {canTopUp ? (
                     <button
                       type="button"
                       className="hover:text-brand font-semibold whitespace-nowrap tabular-nums"
@@ -249,7 +269,7 @@ export default function UsersPage() {
                   )}
                 </TableCell>
                 <TableCell>
-                  {(isStaff || canChangeUsers || currentUser?.id === u.id) && (
+                  {rowActions(u) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="rounded-full">
@@ -257,29 +277,31 @@ export default function UsersPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            setEditing(u);
-                            setFormOpen(true);
-                          }}
-                        >
-                          Edit
-                        </DropdownMenuItem>
-                        {canChangeUsers && (!u.is_superuser || currentUser?.is_superuser) && (
+                        {canEdit(u) && (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setEditing(u);
+                              setFormOpen(true);
+                            }}
+                          >
+                            Edit
+                          </DropdownMenuItem>
+                        )}
+                        {canEmail(u) && (
                           <DropdownMenuItem onSelect={() => setChangingEmail(u)}>Change email</DropdownMenuItem>
                         )}
-                        {u.email_verified === false && (
+                        {canResend(u) && (
                           <DropdownMenuItem onSelect={() => void resendInvite(u)}>Resend invite</DropdownMenuItem>
                         )}
-                        {isStaff && (
+                        {canTopUp && (
                           <DropdownMenuItem onSelect={() => setMinutesUser(u)}>Add call minutes</DropdownMenuItem>
                         )}
-                        {isStaff && (
+                        {canSeeMinutes && (
                           <DropdownMenuItem onSelect={() => navigate(`/call-minutes?user=${u.id}`)}>
                             Call minutes history
                           </DropdownMenuItem>
                         )}
-                        {isStaff && u.id !== currentUser?.id && (
+                        {canDelete(u) && (
                           <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(u)}>
                             Delete
                           </DropdownMenuItem>
@@ -322,7 +344,7 @@ export default function UsersPage() {
 
       <UserFormDialog open={formOpen} onOpenChange={setFormOpen} user={editing} />
 
-      <ChangeEmailDialog user={changingEmail} isAdmin={isAdmin} onClose={() => setChangingEmail(null)} />
+      <ChangeEmailDialog user={changingEmail} onClose={() => setChangingEmail(null)} />
 
       <AddMinutesDialog
         user={

@@ -36,6 +36,10 @@ export type Capability =
   | "money.adjust"
   | "reports.view"
   | "users.manage"
+  | "users.view"
+  | "users.add"
+  | "users.delete"
+  | "emails.approve_change"
   | "minutes.top_up"
   | "settings.view"
   | "recycle_bin.view"
@@ -157,8 +161,8 @@ const SETTINGS_ANY: string[] = [
 ];
 
 /**
- * The server permission each capability follows. "staff" means staff
- * only; a list means any one of them. Keep in step with the backend's checks.
+ * The server permission each capability follows. "staff" means the super
+ * admin only; a list means any one of them. Keep in step with the backend's checks.
  */
 const LIVE_PERMS: Record<Capability, string | string[]> = {
   "leads.view": "lead.view_lead",
@@ -188,6 +192,10 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "money.adjust": "lead.add_adjustment",
   "reports.view": "lead.view_payment",
   "users.manage": "account.change_user",
+  "users.view": "account.view_user",
+  "users.add": "account.add_user",
+  "users.delete": "account.delete_user",
+  "emails.approve_change": "account.approve_emailchangerequest",
   "minutes.top_up": "callminutes.add_callminutestransaction",
   "settings.view": SETTINGS_ANY,
   "recycle_bin.view": "lead.delete_lead",
@@ -305,7 +313,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const can = useCallback(
     (cap: Capability) => {
       const need = LIVE_PERMS[cap];
-      if (need === "staff") return !!user?.is_staff;
+      if (need === "staff") return !!user?.is_super_admin;
       return (Array.isArray(need) ? need : [need]).some(hasPerm);
     },
     [user, hasPerm],

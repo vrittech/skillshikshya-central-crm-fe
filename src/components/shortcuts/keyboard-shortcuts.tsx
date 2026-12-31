@@ -75,7 +75,7 @@ function submitForm(target: EventTarget | null): boolean {
  */
 export function KeyboardShortcuts() {
   const { pathname } = useLocation();
-  const { user, hasPerm } = useAuth();
+  const { hasPerm } = useAuth();
   const { canAll } = useRole();
   const { isB2B } = useWorkspace();
   const [palette, setPalette] = useState(false);
@@ -88,8 +88,8 @@ export function KeyboardShortcuts() {
     () =>
       navGroupsFor(isB2B)
         .flatMap((g) => g.items)
-        .filter((item) => navItemVisible(item, !!user?.is_staff, canAll, hasPerm)),
-    [user, canAll, hasPerm, isB2B],
+        .filter((item) => navItemVisible(item, canAll, hasPerm)),
+    [canAll, hasPerm, isB2B],
   );
 
   const pickRow = useCallback((next: HTMLTableRowElement | null) => {

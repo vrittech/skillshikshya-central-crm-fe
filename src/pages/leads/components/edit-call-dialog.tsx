@@ -46,7 +46,7 @@ export function EditCallDialog({
   call: Activity | null;
   onClose: () => void;
 }) {
-  const { user } = useAuth();
+  const { user, hasPerm } = useAuth();
   const updateCall = useUpdateCall(leadId);
   const statusesQ = useLeadStatuses(call != null);
   // The outcome's status, by name. An older call may have an outcome that is no status.
@@ -87,7 +87,7 @@ export function EditCallDialog({
   }, [call, initialStatus]);
 
   const current = recordingGone ? undefined : call?.recording;
-  const canRemove = !!user && !!current && (user.is_staff || user.is_superuser || current.createdBy === user.id);
+  const canRemove = !!user && !!current && (current.createdBy === user.id || hasPerm("lead.delete_leadcall"));
   const saving = updateCall.isPending || uploadRecording.isPending;
 
   const set = <K extends keyof EditCallForm>(k: K, v: EditCallForm[K]) =>

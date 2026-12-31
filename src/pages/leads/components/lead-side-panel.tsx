@@ -61,6 +61,7 @@ import { FollowUpOwnerButton } from "@/pages/follow-ups/follow-up-owner-button";
 import { PhysicalCounsellingDialog } from "@/pages/physical-counselling/counselling-dialog";
 import { Segmented } from "@/components/segmented";
 import { JOIN_LABEL, JOIN_TYPES } from "@/lib/join-type";
+import { JrpBatchControl } from "./jrp-batch-control";
 import type { JoinType } from "@/types";
 import { RecentActivity } from "./lead-activity";
 import type { LeadAction } from "./lead-action-dialogs";
@@ -534,6 +535,17 @@ export function LeadSidePanel({
                       <JoinsAsControl
                         leadId={lead.apiId}
                         joinType={lead.joinType ?? "normal"}
+                        canEdit={can("leads.edit")}
+                      />
+                    </Row>
+                  )}
+                  {lead.apiId != null && lead.joinType === "jrp" && (
+                    <Row label="Batch">
+                      <JrpBatchControl
+                        leadId={lead.apiId}
+                        courseId={lead.primaryCourseId}
+                        batchId={lead.preferredBatchId}
+                        batchName={lead.preferredBatchName}
                         canEdit={can("leads.edit")}
                       />
                     </Row>

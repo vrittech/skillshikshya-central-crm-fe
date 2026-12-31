@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, Download, MoreHorizontal, PhoneCall, Receipt, Repeat, Search, Shuffle } from "lucide-react";
+import { ArrowRightLeft, Download, GraduationCap, MoreHorizontal, PhoneCall, Receipt, Repeat, Search, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -34,7 +34,15 @@ import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { LogCallDialog } from "@/pages/leads/components/log-call-dialog";
 import { RepeatDialog } from "@/pages/leads/components/repeat-dialog";
 import { TransferDialog } from "@/pages/leads/components/transfer-dialog";
-import type { BatchSheetRow, BatchStudentRow, CourseBatch, SheetPaidStatus } from "@/types";
+import { EnrollDialog } from "@/pages/leads/components/enroll-dialog";
+import type {
+  BatchJrpWaitingRow,
+  BatchSection,
+  BatchSheetRow,
+  BatchStudentRow,
+  CourseBatch,
+  SheetPaidStatus,
+} from "@/types";
 
 const STATUS_STYLE: Record<SheetPaidStatus, { pill: string; bar: string }> = {
   full: { pill: "border-emerald-200 bg-emerald-50 text-emerald-700", bar: "bg-emerald-500" },
@@ -68,23 +76,23 @@ function sum(rows: BatchSheetRow[], info: InfoMap, key: "paid" | "left") {
   return rows.reduce((total, r) => total + moneyOf(r, info.get(r.enrollment))[key], 0);
 }
 
-type Group = "students" | "jrp" | "otj" | "moved_in" | "repeat";
-
-const GROUP_TITLE: Record<Group, string> = {
+const GROUP_TITLE: Record<BatchSection, string> = {
+  refund: "Refund",
   students: "Students",
   jrp: "JRP students",
-  otj: "OTJ students",
-  moved_in: "Moved in · fees on another batch",
   repeat: "Batch repeat",
+  otj: "OTJ students",
 };
 
-/** The table a seated row belongs in. Without /students/ the sheet's own split is used. */
-function groupOf(info: BatchStudentRow | undefined, fromRepeat: boolean): Group {
-  if (!info?.section) return fromRepeat ? "repeat" : "students";
-  if (info.section === "repeat") return "repeat";
-  if (info.section === "otj") return "otj";
-  if (info.moved_in) return "moved_in";
-  return info.section === "jrp" ? "jrp" : "students";
+/** The order of the tables when /students/ doesn't say (it sends `sections`). */
+const DEFAULT_SECTIONS: BatchSection[] = ["students", "jrp", "repeat", "otj"];
+
+/**
+ * The table a seated row belongs in: its one `section`. Moved in is a tag on
+ * the row, not a table. Without /students/ the sheet's own split is used.
+ */
+function groupOf(info: BatchStudentRow | undefined, fromRepeat: boolean): BatchSection {
+  return info?.section ?? (fromRepeat ? "repeat" : "students");
 }
 
 /** Loads the enrollment, then asks Change batch or course. */
@@ -137,10 +145,12 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
   const [status, setStatus] = useState<SheetPaidStatus | "all">("all");
   const [owing, setOwing] = useState(false);
   const [search, setSearch] = useState("");
-  const [calling, setCalling] = useState<BatchSheetRow | null>(null);
+  // Who to log a call with: a sheet row, or a JRP lead not enrolled yet.
+  const [calling, setCalling] = useState<Pick<BatchSheetRow, "lead" | "name" | "phone"> | null>(null);
   const [paying, setPaying] = useState<{ lead: number; enrollment: number } | null>(null);
   const [changing, setChanging] = useState<BatchSheetRow | null>(null);
   const [repeating, setRepeating] = useState<{ lead: number; enrollment: number; name: string } | null>(null);
+  const [enrolling, setEnrolling] = useState<BatchJrpWaitingRow | null>(null);
   const money = !!sheet?.sees_money;
   const shifts = (batch.shifts?.length ?? 0) > 1;
   const studentsQ = useBatchStudents(batch.id);
@@ -196,17 +206,28 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
     );
   }
 
-  const groups: Record<Group, BatchSheetRow[]> = { students: [], jrp: [], otj: [], moved_in: [], repeat: [] };
+  const groups: Record<BatchSection, BatchSheetRow[]> = { refund: [], students: [], jrp: [], repeat: [], otj: [] };
   for (const r of sheet.students.filter(keep)) groups[groupOf(info.get(r.enrollment), false)].push(r);
   for (const r of sheet.repeat.filter(keep)) groups[groupOf(info.get(r.enrollment), true)].push(r);
-  const students = groups.students;
-  const extraGroups = (["jrp", "otj", "moved_in", "repeat"] as const).filter((g) => groups[g].length > 0);
+  // JRP leads who picked this batch at Add student and haven't enrolled yet:
+  // listed under JRP students, without money, and not counted in the seats.
+  const wanted = search.trim().toLowerCase();
+  const allWaiting = studentsQ.data?.jrp_waiting ?? [];
+  const waiting =
+    status === "all" && !owing
+      ? allWaiting.filter((w) => !wanted || [w.name, w.phone].some((v) => v?.toLowerCase().includes(wanted)))
+      : [];
+  // In the server's order; a section the page doesn't know yet goes last.
+  const order = [...(studentsQ.data?.sections ?? DEFAULT_SECTIONS)];
+  for (const g of Object.keys(groups) as BatchSection[]) if (!order.includes(g)) order.push(g);
+  const shownGroups = order.filter((g) => groups[g]?.length > 0 || (g === "jrp" && waiting.length > 0));
+  const titled = shownGroups.length > 1 || (shownGroups.length === 1 && shownGroups[0] !== "students");
   const paused = sheet.paused.filter(keep);
   const changedCourse = studentsQ.data?.changed_course ?? [];
   const byStatus = sheet.totals.by_status;
   const count = sheet.totals.count;
   const label = batch.batch_number ? `Batch ${batch.batch_number}` : (batch.code ?? batch.name);
-  const shownIds = [...students, ...extraGroups.flatMap((g) => groups[g]), ...paused].map((r) => r.enrollment);
+  const shownIds = [...shownGroups.flatMap((g) => groups[g]), ...paused].map((r) => r.enrollment);
   const tick = canTick ? ticks : undefined;
 
   function closeRepeat() {
@@ -228,8 +249,14 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
         r.address, r.mode, r.note, r.note_at ? formatDate(r.note_at) : "",
       ];
     };
-    const rows = [head, ...students.map(line)];
-    for (const g of extraGroups) rows.push([], [GROUP_TITLE[g]], ...groups[g].map(line));
+    const rows: (string | number | null | undefined)[][] = [head];
+    shownGroups.forEach((g, at) => {
+      if (at > 0 || titled) rows.push(...(at > 0 ? [[]] : []), [GROUP_TITLE[g]]);
+      rows.push(...groups[g].map(line));
+      if (g === "jrp" && waiting.length > 0) {
+        rows.push([], ["JRP · not enrolled yet"], ...waiting.map((w, i) => [i + 1, w.name, w.phone, ""]));
+      }
+    });
     saveCsv(rows, `${batch.course_name ?? "Batch"} - ${label}.csv`);
   }
 
@@ -306,37 +333,38 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
         )}
       </div>
 
-      {extraGroups.length > 0 && (
-        <h3 className="text-sm font-semibold">
-          Students <span className="text-muted-foreground font-normal">({students.length})</span>
-        </h3>
+      {shownGroups.length === 0 && (
+        <SheetTable rows={[]} info={info} actions={actions} money={money} shifts={shifts} onCall={setCalling} />
       )}
-      <SheetTable
-        rows={students}
-        info={info}
-        actions={actions}
-        money={money}
-        shifts={shifts}
-        onCall={setCalling}
-        ticks={tick}
-        totals
-      />
-
-      {extraGroups.map((g) => (
+      {shownGroups.map((g) => (
         <section key={g} className="space-y-2">
-          <h3 className="text-sm font-semibold">
-            {GROUP_TITLE[g]} <span className="text-muted-foreground font-normal">({groups[g].length})</span>
-          </h3>
-          <SheetTable
-            rows={groups[g]}
-            info={info}
-            actions={actions}
-            money={money}
-            shifts={shifts}
-            onCall={setCalling}
-            ticks={tick}
-            totals={g !== "otj"}
-          />
+          {titled && (
+            <h3 className="text-sm font-semibold">
+              {GROUP_TITLE[g]} <span className="text-muted-foreground font-normal">({groups[g].length})</span>
+              {g === "jrp" && waiting.length > 0 && (
+                <span className="text-muted-foreground font-normal"> · {waiting.length} not enrolled yet</span>
+              )}
+            </h3>
+          )}
+          {groups[g].length > 0 && (
+            <SheetTable
+              rows={groups[g]}
+              info={info}
+              actions={actions}
+              money={money}
+              shifts={shifts}
+              onCall={setCalling}
+              ticks={tick}
+              totals={g !== "otj"}
+            />
+          )}
+          {g === "jrp" && waiting.length > 0 && (
+            <JrpWaitingTable
+              rows={waiting}
+              onEnroll={can("enrollment.create") ? setEnrolling : undefined}
+              onCall={(w) => setCalling({ lead: w.lead, name: w.name, phone: w.phone })}
+            />
+          )}
         </section>
       ))}
       {paused.length > 0 && (
@@ -452,6 +480,16 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
         enrollmentApiId={paying?.enrollment}
       />
       <RowChangeDialog row={changing} onClose={() => setChanging(null)} />
+      <EnrollDialog
+        open={enrolling != null}
+        onClose={() => setEnrolling(null)}
+        onDone={() => void studentsQ.refetch()}
+        leadId={enrolling?.lead}
+        leadName={enrolling?.name}
+        courseId={batch.course}
+        batchId={batch.id}
+        title={`Enroll in ${batch.course_name ?? "the course"}`}
+      />
       <RowRepeatDialog target={repeating} onClose={closeRepeat} />
 
       <LogCallDialog
@@ -462,6 +500,85 @@ export function BatchSheet({ batch }: { batch: CourseBatch }) {
         }}
         lead={calling ? { apiId: calling.lead, fullName: calling.name, primaryPhone: calling.phone } : null}
       />
+    </div>
+  );
+}
+
+/**
+ * JRP leads who picked this batch at Add student and aren't enrolled in its
+ * course yet: no money, not counted in the seats, with Enroll.
+ */
+function JrpWaitingTable({
+  rows,
+  onEnroll,
+  onCall,
+}: {
+  rows: BatchJrpWaitingRow[];
+  onEnroll?: (row: BatchJrpWaitingRow) => void;
+  onCall: (row: BatchJrpWaitingRow) => void;
+}) {
+  const th = "bg-muted/70 text-muted-foreground px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap";
+  const td = "px-3 py-2.5 align-top";
+  return (
+    <div className="bg-card overflow-x-auto rounded-xl border border-dashed">
+      <table className="w-full min-w-[40rem] border-collapse text-sm">
+        <thead>
+          <tr className="border-b">
+            <th className={cn(th, "w-10 text-center")}>S.N</th>
+            <th className={th}>Name</th>
+            <th className={th}>Phone</th>
+            <th className={th}>Counselor</th>
+            <th className={th}>Added</th>
+            <th className={th} aria-label="Actions" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((w, i) => (
+            <tr key={w.lead} className="hover:bg-muted/40 border-b last:border-b-0">
+              <td className={cn(td, "text-muted-foreground text-center")}>{i + 1}</td>
+              <td className={cn(td, "min-w-[11rem]")}>
+                <Link to={`/leads/${w.lead}`} className="font-medium hover:underline">
+                  {w.name}
+                </Link>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
+                  <JoinBadge joinType="jrp" />
+                  <Badge variant="secondary">Not enrolled yet</Badge>
+                </div>
+              </td>
+              <td className={cn(td, "whitespace-nowrap")}>
+                {w.phone ? (
+                  <a href={telHref(w.phone)} className="hover:underline">
+                    {formatPhone(w.phone)}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </td>
+              <td className={td}>{w.counselor_name || <span className="text-muted-foreground">Not assigned</span>}</td>
+              <td className={cn(td, "text-muted-foreground whitespace-nowrap")}>{formatDate(w.added_at)}</td>
+              <td className={cn(td, "whitespace-nowrap")}>
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    title="Log call"
+                    aria-label={`Log call with ${w.name}`}
+                    onClick={() => onCall(w)}
+                  >
+                    <PhoneCall className="size-3.5" />
+                  </Button>
+                  {onEnroll && (
+                    <Button size="sm" variant="outline" className="h-7" onClick={() => onEnroll(w)}>
+                      <GraduationCap /> Enroll
+                    </Button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -576,7 +693,9 @@ function SheetTable({
                   {shifts && r.shift_name && <Badge variant="outline">{r.shift_name}</Badge>}
                   {it?.join_type && <JoinBadge joinType={it.join_type} />}
                   {isRepeat && <RepeatBadge />}
-                  {r.from_batch_name && <Badge variant="warning">From {r.from_batch_name}</Badge>}
+                  {r.from_batch_name && (
+                    <Badge variant="warning">{it?.moved_in ? "Moved in from" : "From"} {r.from_batch_name}</Badge>
+                  )}
                   {isRepeat && it?.ledger_repeat && <span>Enrolled before the CRM</span>}
                   {isRepeat && !it?.ledger_repeat && it?.home_batch_name && (
                     <Link to={`/enrollments/${home}`} className="hover:underline">

@@ -8,7 +8,7 @@ import type {
 
 const URL = "/settings/orbitchat/";
 
-/** Settings › Orbit chat — admin only (`is_staff`). */
+/** Settings › Orbit chat — needs the page's settings right. */
 export const orbitchatService = {
   async get() {
     const { data } = await api.get<OrbitChatSettings>(URL);

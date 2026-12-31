@@ -17,8 +17,9 @@ import { useGroups } from "@/hooks/use-groups";
 import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { useRegisterUser, useUpdateUser } from "@/hooks/use-users";
 import { useAuth } from "@/context/auth";
+import { useRole } from "@/context/role";
 import { useWorkspaceOptions } from "@/hooks/use-workspaces";
-import { cn } from "@/lib/utils";
+import { fieldErrorsOf } from "@/lib/api";
 import type { RegisterPayload, User } from "@/types";
 
 const WEEKDAYS = [
@@ -55,7 +56,6 @@ interface FormState {
   exclude_from_calls: boolean;
   exclude_from_enrollment: boolean;
   is_active: boolean;
-  is_admin: boolean;
 }
 
 const emptyForm: FormState = {
@@ -80,7 +80,6 @@ const emptyForm: FormState = {
   exclude_from_calls: false,
   exclude_from_enrollment: false,
   is_active: true,
-  is_admin: false,
 };
 
 function toForm(user: User): FormState {
@@ -107,7 +106,6 @@ function toForm(user: User): FormState {
     exclude_from_calls: user.exclude_from_calls,
     exclude_from_enrollment: user.exclude_from_enrollment,
     is_active: user.is_active,
-    is_admin: !!(user.is_staff || user.is_superuser),
   };
 }
 
@@ -122,26 +120,42 @@ export function UserFormDialog({
 }) {
   const isEdit = user != null;
   const { user: currentUser } = useAuth();
-  const isStaff = !!currentUser?.is_staff;
-  // Only an administrator makes or removes administrators, and not themselves.
-  const canSetAdmin = !!currentUser?.is_superuser;
+  const { can } = useRole();
   const isSelf = isEdit && user.id === currentUser?.id;
+  // Roles, workspaces and active follow the user rights, never on my own profile
+  // (the server refuses changing your own). Hidden fields are left out of the
+  // payload, or they would wipe what the user has.
+  const canAssign = !isSelf && (isEdit ? can("users.manage") : can("users.add"));
+  const showRoles = canAssign;
+  // The super admin opens every workspace, so theirs needs no picking.
+  const showWorkspacesField = canAssign && !(isEdit && user.is_super_admin);
+  const showActive = isEdit && !isSelf && can("users.manage");
   const [form, setForm] = useState<FormState>(emptyForm);
-  const groups = useGroups(open && isStaff);
-  const workspacesQ = useWorkspaceOptions(open && isStaff);
+  // Every signed-in user can read the roles list.
+  const groups = useGroups(open && showRoles);
+  // The workspaces I can open: only those can be given.
+  const workspacesQ = useWorkspaceOptions(open && showWorkspacesField);
   const workspaceOptions = (workspacesQ.data ?? []).map((w) => ({ value: String(w.id), label: w.name }));
   const allWorkspaceIds = useMemo(() => (workspacesQ.data ?? []).map((w) => String(w.id)), [workspacesQ.data]);
-  // Administrators open every workspace; everyone else needs at least one.
-  const needsWorkspaces = isStaff && !form.is_admin && workspaceOptions.length > 1;
+  // With one workspace there is nothing to pick.
+  const needsWorkspaces = showWorkspacesField && workspaceOptions.length > 1;
   const register = useRegisterUser();
   const update = useUpdateUser();
   const busy = register.isPending || update.isPending;
+  // The server's reasons, under their fields (e.g. a role with rights I don't have).
+  const errors = fieldErrorsOf(isEdit ? update.error : register.error);
+  const resetRegister = register.reset;
+  const resetUpdate = update.reset;
 
   useEffect(() => {
-    if (open) setForm(user ? toForm(user) : emptyForm);
-  }, [open, user]);
+    if (open) {
+      setForm(user ? toForm(user) : emptyForm);
+      resetRegister();
+      resetUpdate();
+    }
+  }, [open, user, resetRegister, resetUpdate]);
 
-  // A new login can open every workspace; an admin can untick one.
+  // A new login can open every workspace I can open; untick any.
   useEffect(() => {
     if (open && !user && allWorkspaceIds.length > 0) {
       setForm((f) => (f.workspaces.length > 0 ? f : { ...f, workspaces: allWorkspaceIds }));
@@ -180,24 +194,18 @@ export function UserFormDialog({
       toast.error("Pick a workspace.");
       return;
     }
+    // Send only what is shown: a hidden field left in would wipe it.
     const workspaces = needsWorkspaces ? { workspaces: form.workspaces.map(Number) } : {};
+    const roles = showRoles ? { groups: form.groups.map(Number) } : {};
     if (isEdit) {
-      // Only staff manage groups/active status. For a non-staff self-edit the role
-      // select is hidden, so sending groups here would wipe existing membership.
-      const staffOnly = currentUser?.is_staff
-        ? {
-            groups: form.groups.map(Number),
-            is_active: form.is_active,
-            ...workspaces,
-            ...(canSetAdmin ? { is_admin: form.is_admin } : {}),
-          }
-        : {};
       update.mutate(
         {
           id: user.id,
           payload: {
             name: form.name,
-            ...staffOnly,
+            ...roles,
+            ...workspaces,
+            ...(showActive ? { is_active: form.is_active } : {}),
             ...buildCommon(),
           },
         },
@@ -208,10 +216,8 @@ export function UserFormDialog({
         name: form.name,
         email: form.email,
         ...buildCommon(),
-        ...(isStaff
-          ? { groups: form.groups.map(Number), ...workspaces }
-          : {}),
-        ...(canSetAdmin ? { is_admin: form.is_admin } : {}),
+        ...roles,
+        ...workspaces,
       };
       register.mutate(payload, { onSuccess: () => onOpenChange(false) });
     }
@@ -268,7 +274,7 @@ export function UserFormDialog({
                 onChange={(e) => set("designation", e.target.value)}
               />
             </div>
-            {currentUser?.is_staff && (
+            {showRoles && (
               <div className="space-y-2">
                 <Label>Roles</Label>
                 <MultiCombobox
@@ -280,6 +286,7 @@ export function UserFormDialog({
                   searchPlaceholder="Search roles…"
                   emptyText="No roles found."
                 />
+                {errors.groups && <p className="text-destructive text-xs">{errors.groups}</p>}
               </div>
             )}
             {needsWorkspaces && (
@@ -294,6 +301,7 @@ export function UserFormDialog({
                   searchPlaceholder="Search workspaces…"
                   emptyText="No workspaces found."
                 />
+                {errors.workspaces && <p className="text-destructive text-xs">{errors.workspaces}</p>}
               </div>
             )}
             <div className="space-y-2">
@@ -355,21 +363,6 @@ export function UserFormDialog({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {canSetAdmin && (
-              <label
-                className={cn(
-                  "flex items-center justify-between gap-2 rounded-md border p-3 text-sm",
-                  isSelf && "text-muted-foreground",
-                )}
-              >
-                Administrator
-                <Switch
-                  checked={form.is_admin}
-                  onCheckedChange={(v) => set("is_admin", v)}
-                  disabled={isSelf}
-                />
-              </label>
-            )}
             <label className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm">
               Custom weekly offs
               <Switch
@@ -391,11 +384,14 @@ export function UserFormDialog({
                 onCheckedChange={(v) => set("exclude_from_enrollment", v)}
               />
             </label>
-            {isEdit && currentUser?.is_staff && (
-              <label className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm">
-                Active
-                <Switch checked={form.is_active} onCheckedChange={(v) => set("is_active", v)} />
-              </label>
+            {showActive && (
+              <div className="space-y-1">
+                <label className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm">
+                  Active
+                  <Switch checked={form.is_active} onCheckedChange={(v) => set("is_active", v)} />
+                </label>
+                {errors.is_active && <p className="text-destructive text-xs">{errors.is_active}</p>}
+              </div>
             )}
           </div>
 

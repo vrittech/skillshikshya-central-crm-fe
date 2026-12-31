@@ -117,6 +117,9 @@ export interface ApiLead {
   /** Joins as Normal (default), JRP or OTJ: the listed fee follows it. */
   join_type?: JoinType;
   join_type_display?: string;
+  /** JRP only: the batch picked at Add student (a course batch of primary_course). */
+  preferred_batch?: number | null;
+  preferred_batch_name?: string | null;
   /** The OTJ batches the lead is in, newest first; empty for leads that aren't OTJ. */
   otj?: ApiLeadOtj[];
   /** Future — see lead-additional.md §6. */
@@ -259,6 +262,8 @@ export interface ApiLeadPayload {
   website?: string;
   /** Normal, JRP or OTJ. */
   join_type?: JoinType;
+  /** JRP only: a not-closed batch of primary_course. Cleared by the server when either changes. */
+  preferred_batch?: number | null;
 }
 
 /* ----------------------------------------------------------- nested records */
@@ -931,6 +936,10 @@ export interface ApiPaymentPayload {
   transaction_reference?: string | null;
   status?: ApiPaymentStatus;
   notes?: string | null;
+  /** More discount given with this payment (needs lead.add_adjustment). */
+  discount?: string | null;
+  /** Required with discount. */
+  discount_reason?: string;
 }
 
 /** Query params for GET /api/leads/{lead}/enrollments/{id}/payments/. */

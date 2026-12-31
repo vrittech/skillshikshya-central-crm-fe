@@ -15,7 +15,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  /** True if the user is staff/superuser or holds the given permission codename. */
+  /** True for the super admin, or when the user's roles hold the given permission codename. */
   hasPerm: (codename: string) => boolean;
 }
 
@@ -60,6 +60,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
+  // Rights follow the user's roles, which may change on the server: fetch `me`
+  // again when the window comes back into focus (at most every 30 seconds).
+  // A failed fetch keeps the user signed in; a real 401 logs out on its own.
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    let last = Date.now();
+    const onFocus = () => {
+      if (document.visibilityState === "hidden" || Date.now() - last < 30_000) return;
+      last = Date.now();
+      usersService.me().then(setUser, () => {});
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [status]);
+
   useEffect(() => {
     const onLogout = () => {
       localStorage.removeItem(SESSION_KEY);
@@ -93,7 +112,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hasPerm = useCallback(
     (codename: string) =>
-      !!user && (user.is_staff || user.is_superuser || !!user.user_permissions?.includes(codename)),
+      // Only the super admin holds every right; everyone else has their roles' rights.
+      !!user && (!!user.is_super_admin || !!user.user_permissions?.includes(codename)),
     [user],
   );
 

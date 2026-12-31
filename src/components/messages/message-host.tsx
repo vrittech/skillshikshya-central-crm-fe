@@ -68,13 +68,13 @@ export function MessageHost() {
 
 /**
  * "Sending…" in the header while bulk SMS / WhatsApp sends run: the user's
- * own; for admins and those who may stop anyone's send, every one, the
+ * own; for those who may stop anyone's send, every one, the
  * automatic payment reminders too, so they can be stopped.
  */
 export function SendingChip() {
   const { user } = useAuth();
   const { can } = useRole();
-  const staff = !!user?.is_staff || can("messages.stop_any");
+  const staff = can("messages.stop_any");
   const sendable = useSendableChannels();
   const q = useMessageBatches(
     { ...(staff ? {} : { mine: true }), status: "running", page_size: 20 },

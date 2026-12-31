@@ -82,6 +82,7 @@ import { CallRecordingPlayer } from "./components/voice-notes";
 import { EditCallDialog } from "./components/edit-call-dialog";
 import { LeadActionDialogs, type LeadAction } from "./components/lead-action-dialogs";
 import { OutcomeBadge, PriorityBadge, ScoreBar, StatusBadge, TagBadges } from "./components/lead-badges";
+import { JrpBatchControl } from "./components/jrp-batch-control";
 import { LeadNotes } from "./components/lead-notes";
 import { SendSyllabusButton } from "./components/send-syllabus-button";
 
@@ -583,6 +584,20 @@ export default function LeadDetailPage() {
                           <span>{c.courseName}</span>
                         </div>
                       ))}
+                      {lead.joinType === "jrp" && lead.apiId != null && (
+                        <div className="flex items-center gap-2">
+                          <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
+                            JRP batch
+                          </span>
+                          <JrpBatchControl
+                            leadId={lead.apiId}
+                            courseId={lead.primaryCourseId}
+                            batchId={lead.preferredBatchId}
+                            batchName={lead.preferredBatchName}
+                            canEdit={can("leads.edit")}
+                          />
+                        </div>
+                      )}
                       {(lead.customData.preferredLearningMode ||
                         lead.customData.preferredShift ||
                         lead.customData.preferredCourseDuration) && (

@@ -22,7 +22,7 @@ import type {
   TidyCalTestResult,
 } from "@/types/system-settings";
 
-/** Cloud storage (R2) and Email (SMTP) settings — admin only (`is_staff`). */
+/** Cloud storage (R2) and Email (SMTP) settings — needs the page's settings right. */
 export const systemSettingsService = {
   async getStorage() {
     const { data } = await api.get<StorageSettings>("/settings/storage/");

@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/auth";
 import {
   useChangeEmail,
   useDecideEmailChange,
@@ -23,19 +24,19 @@ import type { EmailChange, User } from "@/types";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Change a user's sign-in email, with a reason. An administrator's change
- * happens at once (the user is signed out everywhere); anyone else's waits
- * for an administrator to approve it.
+ * Change a user's sign-in email, with a reason. With the right to approve
+ * email changes it happens at once (the user is signed out everywhere);
+ * otherwise it waits for someone with that right to approve it.
  */
 export function ChangeEmailDialog({
   user,
-  isAdmin,
   onClose,
 }: {
   user: User | null;
-  isAdmin: boolean;
   onClose: () => void;
 }) {
+  const { hasPerm } = useAuth();
+  const canApprove = hasPerm("account.approve_emailchangerequest");
   const [email, setEmail] = useState("");
   const [reason, setReason] = useState("");
   const change = useChangeEmail();
@@ -106,9 +107,9 @@ export function ChangeEmailDialog({
             />
           </div>
           <p className="text-muted-foreground text-xs">
-            {isAdmin
+            {canApprove
               ? "The change happens now. They are signed out on every device and both addresses get a notice."
-              : "An administrator needs to approve this before it happens."}
+              : "Someone who approves email changes needs to approve this before it happens."}
           </p>
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" onClick={onClose}>
@@ -120,7 +121,7 @@ export function ChangeEmailDialog({
               loading={change.isPending}
               disabled={!valid || change.isPending}
             >
-              {isAdmin ? "Change email" : "Ask for approval"}
+              {canApprove ? "Change email" : "Ask for approval"}
             </Button>
           </DialogFooter>
         </form>
@@ -129,7 +130,7 @@ export function ChangeEmailDialog({
   );
 }
 
-/** Email changes waiting for an administrator, shown above the users list. */
+/** Email changes waiting for approval, shown above the users list. */
 export function PendingEmailChanges({ canDecide }: { canDecide: boolean }) {
   const { data } = useEmailChanges();
   const decide = useDecideEmailChange();

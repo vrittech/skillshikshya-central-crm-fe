@@ -165,12 +165,12 @@ function RecordingPlayer({ load: fetchAudio, seconds }: { load: () => Promise<Bl
   );
 }
 
-/** A voice note in a list: play, who and when, and delete for the recorder or staff. */
+/** A voice note in a list: play, who and when, and delete for the recorder or those with the delete right. */
 export function VoiceNoteRow({ leadId, note }: { leadId: number; note: ApiVoiceNote }) {
-  const { user } = useAuth();
+  const { user, hasPerm } = useAuth();
   const [confirming, setConfirming] = useState(false);
   const del = useDeleteVoiceNote(leadId);
-  const canDelete = !!user && (user.is_staff || user.is_superuser || note.created_by === user.id);
+  const canDelete = !!user && (note.created_by === user.id || hasPerm("lead.delete_voicenote"));
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

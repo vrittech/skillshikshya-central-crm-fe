@@ -40,9 +40,6 @@ export interface NavItem {
   end?: boolean;
   /** When set, the item is hidden unless the user has this capability (or all of a list). */
   cap?: Capability | Capability[];
-  staffOnly?: boolean;
-  /** Shown only to users who aren't admins (admins reach the page from Settings). */
-  nonStaffOnly?: boolean;
   /** When set, the item is hidden unless the user has one of these Django rights (user_permissions). */
   anyPerm?: string[];
   /** Pages under this link that have a link of their own, so this one is not shown as open there. */
@@ -59,15 +56,12 @@ export const CERTIFICATE_TEMPLATE_PERMS = [
   "course.delete_certificatetemplate",
 ];
 
-/** Whether a link shows for this user. */
+/** Whether a link shows for this user: by their rights only. */
 export function navItemVisible(
   item: NavItem,
-  isStaff: boolean,
   canAll: (cap: Capability | Capability[]) => boolean,
   hasPerm: (codename: string) => boolean,
 ) {
-  if (item.staffOnly && !isStaff) return false;
-  if (item.nonStaffOnly && isStaff) return false;
   if (item.cap && !canAll(item.cap)) return false;
   return !item.anyPerm || item.anyPerm.some(hasPerm);
 }
@@ -130,14 +124,13 @@ export const navGroups: NavGroup[] = [
       { to: "/email-templates", label: "Email templates", icon: Mail, cap: "email.templates.page" },
       // Every bulk Email, SMS and WhatsApp, and who got it.
       { to: "/sends", label: "Sends", icon: Send, cap: "leads.view" },
-      { to: "/users", label: "Users", icon: Users, cap: "users.manage" },
+      { to: "/users", label: "Users", icon: Users, cap: "users.view" },
       { to: "/roles", label: "Roles & permissions", icon: ShieldCheck, cap: "roles.view" },
       { to: "/settings", label: "Settings", icon: Settings, cap: "settings.view" },
       {
         to: "/certificate-templates",
         label: "Certificate templates",
         icon: FileBadge,
-        nonStaffOnly: true,
         anyPerm: CERTIFICATE_TEMPLATE_PERMS,
       },
     ],
@@ -171,7 +164,7 @@ export const b2bNavGroups: NavGroup[] = [
       { to: "/email-templates", label: "Email templates", icon: Mail, cap: "email.templates.page" },
       // Every bulk Email, SMS and WhatsApp, and who got it.
       { to: "/sends", label: "Sends", icon: Send, cap: "leads.view" },
-      { to: "/users", label: "Users", icon: Users, cap: "users.manage" },
+      { to: "/users", label: "Users", icon: Users, cap: "users.view" },
       { to: "/roles", label: "Roles & permissions", icon: ShieldCheck, cap: "roles.view" },
       { to: "/settings", label: "Settings", icon: Settings, cap: "settings.view" },
     ],

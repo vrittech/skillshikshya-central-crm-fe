@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { apiErrorMessage } from "@/lib/api";
+import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
@@ -29,7 +29,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { LeadPresence } from "@/components/live/presence";
 import { Segmented } from "@/components/segmented";
+import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
+import { useCourseBatches } from "@/hooks/use-batches";
+import { batchOption } from "@/lib/seats";
+import { formatDate } from "@/lib/leads-format";
 import { JOIN_LABEL, JOIN_TYPES } from "@/lib/join-type";
 import { otjBatchesService } from "@/services/otj.service";
 import { useShowLead } from "@/lib/live/presence";
@@ -348,6 +352,7 @@ export default function LeadFormPage() {
       cd_education: existing.customData.educationLevel ?? "",
       cd_institution: existing.customData.institutionName ?? "",
       join_type: existing.joinType ?? "normal",
+      preferred_batch: existing.preferredBatchId != null ? String(existing.preferredBatchId) : "",
     });
     setLabels({
       counselor: existing.assignedToName ?? "",
@@ -376,7 +381,9 @@ export default function LeadFormPage() {
     setLabels((l) => ({ ...l, counselor: opts.counselors.find((o) => o.value === v)?.label ?? l.counselor }));
   };
   const onPickCourse = (v: string) => {
-    set("primary_course", v);
+    // A JRP batch belongs to the course: a new course clears it.
+    setForm((f) => ({ ...f, primary_course: v, preferred_batch: v === f.primary_course ? f.preferred_batch : "" }));
+    setBatchError(null);
     setLabels((l) => ({ ...l, course: opts.courses.find((o) => o.value === v)?.label ?? l.course }));
   };
   const onChangeAdditionalCourses = (vals: string[]) => {
@@ -535,6 +542,20 @@ export default function LeadFormPage() {
     .filter((b) => b.status !== "closed")
     .map((b) => ({ value: String(b.id), label: `${b.partner_name} · ${b.name}` }));
 
+  // JRP: the course batch they'll sit in, picked now and pre-selected when they enroll.
+  const { hasPerm } = useAuth();
+  const canSeeBatches = hasPerm("course.view_coursebatch");
+  const offerJrpBatch = form.join_type === "jrp" && !!form.primary_course && canSeeBatches;
+  const jrpBatchesQ = useCourseBatches(
+    { course: Number(form.primary_course), page_size: 100, status: ["upcoming", "running"], ordering: "start_date" },
+    offerJrpBatch,
+  );
+  const jrpBatchOptions = (jrpBatchesQ.isPlaceholderData ? [] : (jrpBatchesQ.data?.results ?? [])).map((b) => ({
+    value: String(b.id),
+    label: [batchOption(b), b.start_date ? `starts ${formatDate(b.start_date)}` : null].filter(Boolean).join(" · "),
+  }));
+  const [batchError, setBatchError] = useState<string | null>(null);
+
   // Leads with the same phone number.
   const phoneQ = usePhoneMatch(form.phone, editing ? existing?.apiId : undefined);
   const secondPhoneQ = usePhoneMatch(form.secondary_phone, editing ? existing?.apiId : undefined);
@@ -576,6 +597,19 @@ export default function LeadFormPage() {
     }
 
     const payload = leadPayloadOf(form);
+    // Without the batches right the select is hidden: leave the kept batch alone
+    // (the server clears it by itself when Joins as or the course changes).
+    // An unchanged batch isn't sent either: one that has closed since would refuse the save.
+    const keptBatch = editing && form.preferred_batch === String(existing?.preferredBatchId ?? "");
+    if (!canSeeBatches || keptBatch) delete payload.preferred_batch;
+    setBatchError(null);
+    const showBatchError = (e: unknown) => {
+      const msg = fieldErrorsOf(e).preferred_batch;
+      if (msg) {
+        setBatchError(msg);
+        setOpenSections((prev) => new Set(prev).add("course"));
+      }
+    };
     // The remarks turn Visited office on themselves: an edit doesn't also change it.
     if (editing && remarks) payload.visited_office = existing?.visitedOffice ?? false;
 
@@ -611,7 +645,7 @@ export default function LeadFormPage() {
       if (existing?.apiId == null) return;
       updateLead.mutate(
         { id: existing.apiId, payload },
-        { onSuccess: () => syncThenDone(existing.apiId, existing.apiId) },
+        { onSuccess: () => syncThenDone(existing.apiId, existing.apiId), onError: showBatchError },
       );
     } else {
       createLead.mutate(
@@ -619,6 +653,7 @@ export default function LeadFormPage() {
         {
           onSuccess: (lead) => syncThenDone(lead?.id, lead?.id),
           onError: (e) => {
+            showBatchError(e);
             const matches = phoneMatchOf(e);
             if (!matches) return;
             setRefusedMatches(matches);
@@ -805,11 +840,48 @@ export default function LeadFormPage() {
               label="Joins as"
               options={JOIN_TYPES.map((j) => ({ value: j.value, label: j.label }))}
               value={form.join_type}
-              onChange={(v) => set("join_type", v)}
+              onChange={(v) => {
+                // Only a JRP student picks a batch here.
+                setForm((f) => ({ ...f, join_type: v, preferred_batch: v === "jrp" ? f.preferred_batch : "" }));
+                setBatchError(null);
+              }}
               className="w-fit"
             />
           </Field>
         </div>
+        {offerJrpBatch && (
+          <div className="sm:col-span-2">
+            <Field label="Batch" helper="The JRP batch they'll join. It's picked for them when they enroll.">
+              <Combobox
+                value={form.preferred_batch}
+                onChange={(v) => {
+                  set("preferred_batch", v);
+                  setBatchError(null);
+                }}
+                options={jrpBatchOptions}
+                placeholder={jrpBatchesQ.isLoading ? "Loading batches…" : "Select batch"}
+                searchPlaceholder="Search batches…"
+                emptyText="No upcoming or running batches for this course."
+                loading={jrpBatchesQ.isFetching}
+                selectedLabel={
+                  form.preferred_batch && form.preferred_batch === String(existing?.preferredBatchId ?? "")
+                    ? (existing?.preferredBatchName ?? undefined)
+                    : undefined
+                }
+              />
+              {form.preferred_batch && (
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground w-fit text-xs underline-offset-2 hover:underline"
+                  onClick={() => set("preferred_batch", "")}
+                >
+                  Clear batch
+                </button>
+              )}
+              {batchError && <p className="text-destructive text-xs">{batchError}</p>}
+            </Field>
+          </div>
+        )}
         {offerOtjBatch && (
           <div className="sm:col-span-2">
             <Field label="OTJ batch" helper="The partner's batch to add them to. You can also add them from the OTJ page.">

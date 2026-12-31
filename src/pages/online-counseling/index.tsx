@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAuth } from "@/context/auth";
+import { useRole } from "@/context/role";
 import { useLeadSources } from "@/hooks/use-lead-config";
 import {
   useBookingTypes,
@@ -1090,7 +1090,7 @@ export default function OnlineCounselingPage() {
   const mode: Mode = params.get("view") === "calendar" || params.get("tab") === "calendar" ? "calendar" : "list";
   const summary = useCounselingSummary(host);
   const refresh = useRefreshCounseling(host);
-  const { user } = useAuth();
+  const { can } = useRole();
   const [search, setSearch] = useState("");
   const onAdd = useAddLead();
   const data = summary.data;
@@ -1174,7 +1174,7 @@ export default function OnlineCounselingPage() {
               <Button variant="outline" size="sm" onClick={() => void summary.refetch()}>
                 Try again
               </Button>
-              {user?.is_staff && (
+              {can("settings.tidycal") && (
                 <Button asChild variant="ghost" size="sm">
                   <Link to="/settings?section=tidycal">TidyCal settings</Link>
                 </Button>
@@ -1196,12 +1196,12 @@ export default function OnlineCounselingPage() {
               <CalendarClock className="size-6" />
             </span>
             <p className="font-semibold">TidyCal is not connected</p>
-            {user?.is_staff ? (
+            {can("settings.tidycal") ? (
               <Button asChild variant="brand" size="sm">
                 <Link to="/settings?section=tidycal">Connect TidyCal</Link>
               </Button>
             ) : (
-              <p className="text-muted-foreground text-sm">Ask an admin to connect it.</p>
+              <p className="text-muted-foreground text-sm">Ask someone who manages TidyCal to connect it.</p>
             )}
           </CardContent>
         </Card>

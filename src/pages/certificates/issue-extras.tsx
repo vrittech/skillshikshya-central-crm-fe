@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useAuth } from "@/context/auth";
+import { useRole } from "@/context/role";
 import { useCertificateTemplateRights, useCertificateTemplates } from "@/hooks/use-certificate-templates";
 import { useChatNoticeOptions } from "@/hooks/use-certificates";
 import { localToday } from "@/lib/seats";
@@ -148,7 +148,7 @@ export function ChatNoticeChecks({
   futureHint?: string;
   idPrefix?: string;
 }) {
-  const { user } = useAuth();
+  const { can } = useRole();
   const off = !options.chat_space_set;
   const toggle = (t: ChatTrigger, on: boolean) =>
     onChange(on ? [...new Set([...value, t])] : value.filter((v) => v !== t));
@@ -183,7 +183,7 @@ export function ChatNoticeChecks({
       {off && (
         <p className="text-muted-foreground text-xs">
           Set a Google Chat space on{" "}
-          {user?.is_staff ? (
+          {can("settings.certificates") ? (
             <Link to="/settings?section=certificate" className="text-brand-container font-medium hover:underline">
               Settings › Certificate
             </Link>

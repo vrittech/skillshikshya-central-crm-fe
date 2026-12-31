@@ -46,7 +46,7 @@ export default function CallMinutesPage() {
       </div>
 
       {seesAll ? <Balances onAdd={canTopUp ? setAdding : undefined} /> : <MyBalance />}
-      <History isStaff={seesAll} />
+      <History seesAll={seesAll} />
 
       <AddMinutesDialog
         user={adding ?? null}
@@ -174,9 +174,9 @@ function Balances({ onAdd }: { onAdd?: (target: MinutesTarget) => void }) {
 }
 
 /** Minutes added and used. With the right to see everyone's, one person can be picked (?user=). */
-function History({ isStaff }: { isStaff: boolean }) {
+function History({ seesAll }: { seesAll: boolean }) {
   const [params, setParams] = useSearchParams();
-  const userFilter = isStaff ? params.get("user") ?? "all" : "all";
+  const userFilter = seesAll ? params.get("user") ?? "all" : "all";
   const [type, setType] = useState<"all" | CallMinutesTransactionType>("all");
   const [search, setSearch] = useState("");
   const debounced = useDebouncedValue(search.trim(), 300);
@@ -193,7 +193,7 @@ function History({ isStaff }: { isStaff: boolean }) {
     search: debounced || undefined,
   });
   const rows = data?.results ?? [];
-  const cols = isStaff ? 6 : 5;
+  const cols = seesAll ? 6 : 5;
 
   function pickUser(v: string) {
     const next = new URLSearchParams(params);
@@ -206,7 +206,7 @@ function History({ isStaff }: { isStaff: boolean }) {
     <div className="bg-card overflow-hidden rounded-lg border">
       <div className="flex flex-wrap items-center gap-2 border-b p-4">
         <h2 className="mr-auto font-semibold">History</h2>
-        {isStaff && (
+        {seesAll && (
           <>
             <div className="relative w-full sm:w-52">
               <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -243,7 +243,7 @@ function History({ isStaff }: { isStaff: boolean }) {
           <TableHeader>
             <TableRow>
               <TableHead className="pl-6">When</TableHead>
-              {isStaff && <TableHead>User</TableHead>}
+              {seesAll && <TableHead>User</TableHead>}
               <TableHead>Type</TableHead>
               <TableHead>Minutes</TableHead>
               <TableHead>Balance after</TableHead>
@@ -267,7 +267,7 @@ function History({ isStaff }: { isStaff: boolean }) {
               </TableRow>
             )}
             {rows.map((t) => (
-              <HistoryRow key={t.id} row={t} isStaff={isStaff} />
+              <HistoryRow key={t.id} row={t} seesAll={seesAll} />
             ))}
           </TableBody>
         </Table>
@@ -287,11 +287,11 @@ function History({ isStaff }: { isStaff: boolean }) {
   );
 }
 
-function HistoryRow({ row: t, isStaff }: { row: CallMinutesTransaction; isStaff: boolean }) {
+function HistoryRow({ row: t, seesAll }: { row: CallMinutesTransaction; seesAll: boolean }) {
   return (
     <TableRow>
       <TableCell className="text-muted-foreground pl-6 whitespace-nowrap">{when(t.created_at)}</TableCell>
-      {isStaff && (
+      {seesAll && (
         <TableCell>
           <p className="font-medium">{t.user_name}</p>
           <p className="text-muted-foreground text-xs">{t.user_email}</p>

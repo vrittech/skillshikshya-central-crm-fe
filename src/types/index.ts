@@ -55,6 +55,9 @@ export interface User {
   exclude_from_calls: boolean;
   exclude_from_enrollment: boolean;
   is_active: boolean;
+  /** The one super admin: every right, every workspace. */
+  is_super_admin?: boolean;
+  /** Still sent, but mean nothing for rights: use is_super_admin and user_permissions. */
   is_staff: boolean;
   is_superuser: boolean;
   /** False until someone added in the app opens their invite and sets a password. */
@@ -90,8 +93,6 @@ export interface RegisterPayload {
   exclude_from_enrollment?: boolean;
   groups?: number[];
   workspaces?: number[];
-  /** Administrator: only an administrator may change it, never their own. */
-  is_admin?: boolean;
 }
 
 /** A change to a user's sign-in email, approved by an administrator. */
@@ -113,8 +114,8 @@ export interface EmailChange {
 }
 
 export type UpdateUserPayload = Partial<
-  Omit<User, "id" | "is_staff" | "is_superuser" | "last_login">
-> & { is_admin?: boolean };
+  Omit<User, "id" | "is_staff" | "is_superuser" | "is_super_admin" | "last_login">
+>;
 
 export interface Group {
   id: number;
@@ -168,7 +169,6 @@ export interface UserListParams {
   designation?: string;
   phone?: string;
   is_active?: boolean;
-  is_staff?: boolean;
   group?: number;
   /** Comma-separated role ids: users in any of them. */
   group__in?: string;
@@ -372,7 +372,7 @@ export interface BatchStudentRow {
 export type JoinType = "normal" | "jrp" | "otj";
 
 /** The tables of the batch page. */
-export type BatchSection = "students" | "jrp" | "otj" | "repeat";
+export type BatchSection = "students" | "jrp" | "otj" | "repeat" | "refund";
 
 /** What an enrollment charges and has: fee charged, real payments, credit from an earlier course, due. */
 export interface EnrollmentMoney {
@@ -398,8 +398,22 @@ export interface BatchChangedCourseRow {
   changed_on: string | null;
 }
 
+/** A JRP lead who picked this batch at Add student and hasn't enrolled in its course yet. */
+export interface BatchJrpWaitingRow {
+  lead: number;
+  name: string;
+  phone: string | null;
+  counselor: number | null;
+  counselor_name: string | null;
+  added_at: string;
+}
+
 export interface BatchStudents {
+  /** The order to show the seated rows' sections in. */
+  sections?: BatchSection[];
   seated: BatchStudentRow[];
+  /** Shown under JRP students as "Not enrolled yet"; not counted in the seats. */
+  jrp_waiting?: BatchJrpWaitingRow[];
   paused: BatchStudentRow[];
   /** Students who moved from this batch to another one. */
   moved_out?: BatchStudentRow[];

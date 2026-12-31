@@ -78,8 +78,9 @@ function RoleFormDialog({
   failed: boolean;
 }) {
   const isEdit = group != null;
-  const { user, hasPerm } = useAuth();
-  const isStaff = !!(user?.is_staff || user?.is_superuser);
+  const { user, hasPerm, refreshUser } = useAuth();
+  // The super admin edits every right; everyone else only the rights they hold.
+  const isSuper = !!user?.is_super_admin;
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [filter, setFilter] = useState("");
@@ -97,7 +98,7 @@ function RoleFormDialog({
     }
   }, [open, group]);
 
-  // Someone who isn't staff gives or takes away only rights they hold themselves.
+  // Someone who isn't the super admin gives or takes away only rights they hold themselves.
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return rights
@@ -108,14 +109,14 @@ function RoleFormDialog({
             ...g,
             rights: g.rights
               .filter((r) => !q || matches(q, r.label, r.description, g.title, section.section))
-              .map((r): ShownRight => ({ ...r, editable: isStaff || hasPerm(r.perm) })),
+              .map((r): ShownRight => ({ ...r, editable: isSuper || hasPerm(r.perm) })),
           }))
           .filter((g) => g.rights.length > 0),
       }))
       .filter((section) => section.groups.length > 0);
-  }, [rights, filter, isStaff, hasPerm]);
+  }, [rights, filter, isSuper, hasPerm]);
 
-  const lockedAny = !isStaff && rights.some((s) => s.groups.some((g) => g.rights.some((r) => !hasPerm(r.perm))));
+  const lockedAny = !isSuper && rights.some((s) => s.groups.some((g) => g.rights.some((r) => !hasPerm(r.perm))));
 
   function toggle(ids: number[], checked: boolean) {
     setSelected((prev) => {
@@ -148,7 +149,13 @@ function RoleFormDialog({
     setError(null);
     const payload = { name: name.trim(), permissions: [...selected] };
     if (isEdit) {
-      update.mutate({ id: group.id, payload }, { onSuccess: () => onOpenChange(false), onError: failedSave });
+      // A role I hold changes my own rights: fetch them again.
+      const mine = !!user?.groups?.includes(group.id);
+      const done = () => {
+        onOpenChange(false);
+        if (mine) void refreshUser();
+      };
+      update.mutate({ id: group.id, payload }, { onSuccess: done, onError: failedSave });
     } else {
       create.mutate(payload, { onSuccess: () => onOpenChange(false), onError: failedSave });
     }
@@ -306,6 +313,7 @@ function RolesScreen() {
   // The list of rights needs add or change.
   const rights = useGroupedRights(canAdd || canChange);
   const deleteGroup = useDeleteGroup();
+  const { user, refreshUser } = useAuth();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Group | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
@@ -318,7 +326,7 @@ function RolesScreen() {
             Roles &amp; permissions
           </h1>
           <p className="font-general-sans mt-1 leading-5 text-[#4a5565]">
-            What each role may see and do. Admins can do everything.
+            What each role may see and do. Everyone can do exactly what their roles allow.
           </p>
         </div>
         {canAdd && (
@@ -373,6 +381,11 @@ function RolesScreen() {
                   <span className="line-clamp-2 [overflow-wrap:anywhere]" title={g.name}>
                     {g.name}
                   </span>
+                  {g.name === "Administrator" && (
+                    <span className="text-muted-foreground block text-xs font-normal">
+                      Every right. Former admins have it.
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">
@@ -434,7 +447,11 @@ function RolesScreen() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (deleting) deleteGroup.mutate(deleting.id);
+                if (deleting) {
+                  // Losing a role I hold changes my own rights: fetch them again.
+                  const mine = !!user?.groups?.includes(deleting.id);
+                  deleteGroup.mutate(deleting.id, { onSuccess: () => mine && void refreshUser() });
+                }
                 setDeleting(null);
               }}
             >

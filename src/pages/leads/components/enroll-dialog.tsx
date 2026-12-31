@@ -167,6 +167,18 @@ function EnrollForm({
   );
   const batches = useMemo(() => batchesQ.data?.results ?? [], [batchesQ.data]);
   const chosenBatch = batches.find((b) => b.id === batch);
+  // A JRP lead's batch picked at Add student: pre-selected when it is a batch
+  // of the chosen course with a seat left. A full one is left for them to pick.
+  const preferredBatch = apiLead?.join_type === "jrp" ? (apiLead.preferred_batch ?? null) : null;
+  const preferredDone = useRef(false);
+  useEffect(() => {
+    if (preferredDone.current || pending || batchId != null || batch != null || preferredBatch == null) return;
+    if (course == null || batchesQ.isLoading || batchesQ.isPlaceholderData) return;
+    const b = batches.find((x) => x.id === preferredBatch);
+    if (!b) return;
+    preferredDone.current = true;
+    if (!takesNoOne(b)) setBatch(b.id);
+  }, [pending, batchId, batch, preferredBatch, course, batches, batchesQ.isLoading, batchesQ.isPlaceholderData]);
   // The shift of the batch: picked here, or on the pending enrollment.
   const [shift, setShift] = useState(pending?.shift != null ? String(pending.shift) : "");
   const pendingBatchQ = useCourseBatch(pending?.batch ?? null);
@@ -444,6 +456,15 @@ function EnrollForm({
               {isRepeat && batch != null && hasSeatHere(batch) && (
                 <FieldError>They are in this batch already. Pick another batch.</FieldError>
               )}
+              {preferredBatch != null && batch === preferredBatch && batchId == null && (
+                <p className="text-muted-foreground text-xs">The batch picked when they were added.</p>
+              )}
+              {preferredBatch != null && batch == null && (() => {
+                const b = batches.find((x) => x.id === preferredBatch);
+                return b && takesNoOne(b) ? (
+                  <p className="text-muted-foreground text-xs">{b.name}, picked when they were added, is full. Pick another batch.</p>
+                ) : null;
+              })()}
               {isOtj && !isRepeat && batch == null && course != null && (
                 <p className="text-muted-foreground text-xs">Optional: an OTJ student can be placed later.</p>
               )}
