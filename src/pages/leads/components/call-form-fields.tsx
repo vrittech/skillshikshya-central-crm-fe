@@ -8,8 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
-import { parseCallTime } from "@/lib/call-time";
-import { formatDuration } from "@/lib/leads-format";
+import { durationText, parseDurationToSeconds } from "@/lib/call-time";
 import { DAY_CHIPS, TIME_CHIPS, dayFromNow } from "@/lib/quick-times";
 import { cn } from "@/lib/utils";
 import type { ApiCallDirection } from "@/types/leads-api";
@@ -19,52 +18,66 @@ import type { CallRecording } from "./use-log-call";
 const MAX_RECORDING_BYTES = 25 * 1024 * 1024;
 const RECORDING_ACCEPT = "audio/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.webm";
 
+// One-tap lengths, written the way they are typed (a bare number is seconds).
 const DURATION_CHIPS = [
-  { label: "30s", minutes: "0:30" },
-  { label: "1m", minutes: "1" },
-  { label: "2m", minutes: "2" },
-  { label: "5m", minutes: "5" },
-  { label: "10m", minutes: "10" },
-  { label: "15m", minutes: "15" },
+  { label: "30s", value: "0:30" },
+  { label: "1m", value: "1:00" },
+  { label: "2m", value: "2:00" },
+  { label: "5m", value: "5:00" },
+  { label: "10m", value: "10:00" },
+  { label: "15m", value: "15:00" },
 ];
 
 function sizeText(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Call length as typed: minutes, or minutes and seconds (lib/call-time.ts), with one-tap lengths. */
+/**
+ * Call length as typed (4:19, 4.19, 4m19s or 259 seconds: lib/call-time.ts), with
+ * what it comes to shown under the field as it is typed, and one-tap lengths.
+ * `error` is the server's refusal (not enough call minutes): it shows here, under the field.
+ */
 export function DurationField({
   value,
   onChange,
   label = "Duration",
   id,
+  error,
 }: {
   value: string;
-  onChange: (minutes: string) => void;
+  onChange: (typed: string) => void;
   label?: string;
   id?: string;
+  error?: string;
 }) {
-  const seconds = parseCallTime(value);
+  const seconds = parseDurationToSeconds(value);
+  const hintId = id ? `${id}-hint` : undefined;
+  const problem = seconds == null ? "Enter the length like 4:19, 4.19, 4m19s or 259 (seconds)" : error;
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        inputMode="decimal"
+        inputMode="text"
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder="e.g. 4:19"
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={hintId}
         onChange={(e) => onChange(e.target.value)}
       />
-      {value.trim() && (
-        <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
+      {(value.trim() || problem) && (
+        <p
+          id={hintId}
+          role={problem ? "alert" : undefined}
+          className={cn("-mt-1 text-xs", problem ? "text-destructive" : "text-muted-foreground")}
+        >
+          {problem ?? `= ${durationText(seconds ?? 0)}`}
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
         {DURATION_CHIPS.map((c) => (
-          <Chip key={c.label} active={value === c.minutes} onClick={() => onChange(value === c.minutes ? "" : c.minutes)}>
+          <Chip key={c.label} active={value === c.value} onClick={() => onChange(value === c.value ? "" : c.value)}>
             {c.label}
           </Chip>
         ))}

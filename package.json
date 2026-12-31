@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "seed:backend": "tsx scripts/seed-backend.ts"
+    "seed:backend": "tsx scripts/seed-backend.ts",
+    "check:calls": "tsx scripts/check-call-time.ts"
   },
   "dependencies": {
     "@fontsource-variable/fustat": "^5.3.1",

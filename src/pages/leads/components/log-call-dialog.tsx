@@ -18,7 +18,7 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useApiLead } from "@/hooks/use-leads";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
-import { parseCallTime } from "@/lib/call-time";
+import { parseDurationToSeconds } from "@/lib/call-time";
 import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
 import { sameNumber } from "@/lib/phone";
 import {
@@ -45,7 +45,7 @@ import { EnrollDialog } from "./enroll-dialog";
 import { NextBatchFields } from "./next-batch-fields";
 import { type CounselorOf, useCounselorCheck } from "./use-counselor-check";
 import { useCallNotReceived } from "./use-call-not-received";
-import { type CallDraft, EMPTY_CALL, useLogCall } from "./use-log-call";
+import { type CallDraft, durationErrorOf, EMPTY_CALL, useLogCall } from "./use-log-call";
 
 /** When the call was, in one tap (Add call). */
 const CALLED_AT = [
@@ -179,6 +179,8 @@ function LogCallForm({
   // Interested in next batch: which batch and when it starts.
   const [nextBatch, setNextBatch] = useState<NextBatchDraft>(EMPTY_NEXT_BATCH);
   const [nextBatchErrors, setNextBatchErrors] = useState<NextBatchErrors>({});
+  // The server's refusal of the length (not enough call minutes), shown under the field.
+  const [durationError, setDurationError] = useState<string>();
   const changeNextBatch = useCallback((d: NextBatchDraft) => {
     setNextBatch(d);
     setNextBatchErrors({});
@@ -237,7 +239,11 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    const refused = (e: unknown) => {
+      setNextBatchErrors(nextBatchErrorsOf(e));
+      setDurationError(durationErrorOf(e));
+    };
+    if (!(await logCall.log(draft, refused))) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -261,7 +267,7 @@ function LogCallForm({
         variant="brand"
         onClick={() => void submit()}
         disabled={
-          saving || recording || target?.apiId == null || (pickLead && !call.callDate) || parseCallTime(call.duration) == null
+          saving || recording || target?.apiId == null || (pickLead && !call.callDate) || parseDurationToSeconds(call.duration) == null
         }
       >
         {pickLead ? "Add call" : "Log call"}
@@ -378,7 +384,15 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField
+            id="log-call-duration"
+            value={call.duration}
+            error={durationError}
+            onChange={(v) => {
+              set("duration", v);
+              setDurationError(undefined);
+            }}
+          />
         </div>
 
         <div className="grid content-start gap-4">

@@ -16,7 +16,7 @@ import { useRole } from "@/context/role";
 import { useCompleteFollowup } from "@/hooks/use-followups";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { counselorNeededIn } from "@/lib/counselor-needed";
-import { parseCallTime } from "@/lib/call-time";
+import { parseDurationToSeconds } from "@/lib/call-time";
 import { followUpIso, formatDateToNepalIso, morningOf } from "@/lib/leads-format";
 import {
   EMPTY_NEXT_BATCH,
@@ -136,7 +136,7 @@ function CompleteForm({
 
   const statuses = (statusesQ.data?.results ?? []).filter((s) => s.is_active || String(s.id) === statusId);
   const status = statusId && Number(statusId) !== target.statusId ? Number(statusId) : null;
-  const talkSeconds = parseCallTime(talkMinutes);
+  const talkSeconds = parseDurationToSeconds(talkMinutes);
   // A lead marked not interested gets no follow-up; next batch gets its own.
   const canFollowUp = can("followups.add") && action?.kind !== "not_interested" && !wantsBatch;
   const next = canFollowUp && when?.date ? "follow_up" : "done";
