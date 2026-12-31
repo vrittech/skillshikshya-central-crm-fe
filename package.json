@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "seed:backend": "tsx scripts/seed-backend.ts",
-    "check:calls": "tsx scripts/check-call-time.ts"
+    "check:calls": "tsx scripts/check-call-time.ts && tsx scripts/check-calls-view.ts"
   },
   "dependencies": {
     "@fontsource-variable/fustat": "^5.3.1",

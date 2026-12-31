@@ -59,6 +59,39 @@ export function formatDateTime(iso: string | undefined): string {
   return DATETIME_FMT.format(new Date(iso));
 }
 
+const NEPAL_DATETIME_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kathmandu",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const NEPAL_FULL_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kathmandu",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+
+/**
+ * "28 Oct 2026, 11:15 pm" in Nepal time, whatever the browser's time zone. For
+ * lists that are filtered and counted by Nepal day (the Calls page), so a row
+ * never shows a different day from the one it was counted under.
+ * `full` adds the weekday and the seconds: "Wed, 28 Oct 2026, 11:15:07 pm".
+ */
+export function formatNepalDateTime(iso: string | undefined, full = false): string {
+  if (!iso || isNaN(new Date(iso).getTime())) return "—";
+  return (full ? NEPAL_FULL_FMT : NEPAL_DATETIME_FMT).format(new Date(iso));
+}
+
 export function formatTime(iso: string | undefined): string {
   if (!iso) return "—";
   return TIME_FMT.format(new Date(iso));
