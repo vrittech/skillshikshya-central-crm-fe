@@ -74,7 +74,7 @@ export default function App() {
           {/* B2B */}
           <Route path="/visits" element={<RequireCaps caps="visits.view"><VisitsPage /></RequireCaps>} />
           <Route path="/trainings" element={<RequireCaps caps="trainings.view"><TrainingsPage /></RequireCaps>} />
-          <Route path="/mentors" element={<RequireCaps caps="mentors.view"><MentorsPage /></RequireCaps>} />
+          <Route path="/mentors" element={<RequireCaps caps="mentors.page"><MentorsPage /></RequireCaps>} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/expenses" element={<RequireCaps caps="expenses.view"><ExpensesPage /></RequireCaps>} />
           <Route path="/money" element={<RequireCaps caps="trainings.view"><MoneyPage /></RequireCaps>} />

@@ -367,6 +367,8 @@ export interface BatchProfitRow extends BatchProfitFigures {
   course: number;
   /** Profit as a percent of collected, one decimal ("66.7"); null when nothing was collected. */
   margin: string | null;
+  /** The part of costs that is mentor payments (already inside costs). */
+  mentor_costs?: string;
 }
 
 /** One course's batches added up. */
@@ -379,7 +381,8 @@ export interface BatchProfitCourse extends BatchProfitFigures {
 }
 
 export interface BatchProfitReport {
-  summary: BatchProfitFigures & { batches: number };
+  /** mentor_costs: the part of costs that is mentor payments. */
+  summary: BatchProfitFigures & { batches: number; mentor_costs?: string };
   /** Per course, in name order. */
   courses: BatchProfitCourse[];
   results: BatchProfitRow[];

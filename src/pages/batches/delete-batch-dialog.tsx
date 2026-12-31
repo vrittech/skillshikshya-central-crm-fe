@@ -27,7 +27,7 @@ export function DeleteBatchDialog({ batch, onClose }: { batch: CourseBatch | nul
           <span className="text-destructive font-medium">
             Students, payments, certificates, enrollments and placements of this batch will all be deleted.
           </span>{" "}
-          So will its invoices, money entries, due dates, history and costs.
+          So will its invoices, money entries, due dates, history, costs and mentor payments.
         </>
       }
       countsLoading={checkQ.isLoading}
@@ -42,6 +42,7 @@ export function DeleteBatchDialog({ batch, onClose }: { batch: CourseBatch | nul
           { label: "Invoices", value: check.invoices },
           { label: "Money entries", value: check.money_entries },
           { label: "Batch costs", value: check.costs },
+          ...(check.mentor_payments != null ? [{ label: "Mentor payments", value: check.mentor_payments }] : []),
         ]
       }
       notes={

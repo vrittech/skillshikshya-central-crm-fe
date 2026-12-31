@@ -30,6 +30,8 @@ import { COST_KINDS, FIGURE_ROWS, figureText } from "@/lib/batch-money";
 import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
 import { localToday } from "@/lib/seats";
 import { BatchCloseDialog } from "./batch-close-dialog";
+import { BatchMentorPayments } from "./batch-mentor-payments";
+import { useRole } from "@/context/role";
 import { cn } from "@/lib/utils";
 import type {
   BatchClosingChecklist,
@@ -83,6 +85,18 @@ function Figures({ money }: { money: BatchMoney }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** "Costs NPR 49,500 (batch NPR 5,000 + mentors NPR 44,500)" when mentors cost anything. */
+function CostSplit({ money }: { money: BatchMoney }) {
+  const split = money.cost_split;
+  if (!split || !(Number(split.mentor_payments) > 0)) return null;
+  return (
+    <p className="text-muted-foreground mt-2 text-xs tabular-nums">
+      Costs {formatNPR(Number(money.figures.costs))} (batch {formatNPR(Number(split.batch_costs))} + mentors{" "}
+      {formatNPR(Number(split.mentor_payments))})
+    </p>
   );
 }
 
@@ -165,6 +179,10 @@ function AddCostDialog({
                 ))}
               </SelectContent>
             </Select>
+            {/* A mentor recorded both ways would count twice. */}
+            {kind === "trainer" && (
+              <p className="text-muted-foreground text-xs">Mentors are paid under Mentor payments.</p>
+            )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
@@ -242,6 +260,7 @@ export function BatchMoneyPanel({
   canClose: boolean;
 }) {
   const { data: money, isLoading } = useBatchMoney(batch.id);
+  const { can } = useRole();
   const [adding, setAdding] = useState(false);
   const [voiding, setVoiding] = useState<BatchCost | null>(null);
   const [closing, setClosing] = useState<"close" | "reopen" | null>(null);
@@ -262,6 +281,7 @@ export function BatchMoneyPanel({
     <div className="space-y-6">
       <section>
         <Figures money={money} />
+        <CostSplit money={money} />
       </section>
 
       <section>
@@ -287,6 +307,10 @@ export function BatchMoneyPanel({
           <p className="text-muted-foreground py-3 text-sm">No costs.</p>
         )}
       </section>
+
+      {money.mentor_payments && can("mentor_payments.view") && (
+        <BatchMentorPayments batch={batch} payments={money.mentor_payments} totals={money.mentor_totals} />
+      )}
 
       {money.closings.length > 0 && (
         <section>

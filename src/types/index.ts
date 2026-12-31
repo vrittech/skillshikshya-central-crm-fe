@@ -1,3 +1,5 @@
+import type { BatchMentorTotals, MentorPayment } from "./mentor-payments";
+
 export interface Paginated<T> {
   count: number;
   next: string | null;
@@ -569,6 +571,8 @@ export interface BatchDeleteCheck {
   costs: number;
   /** Students whose fees are on another batch: they stay, only their seat here goes. */
   moved_through_kept: number;
+  /** Mentor payments of the batch: deleted with it. */
+  mentor_payments?: number;
 }
 
 /** GET /course-batches/{id}/sheet/ */
@@ -596,6 +600,10 @@ export interface BatchMoney {
   closed_at: string | null;
   costs: BatchCost[];
   closings: BatchClosing[];
+  /** figures.costs = the batch's own costs + its mentor payments. */
+  cost_split?: { batch_costs: string; mentor_payments: string };
+  mentor_totals?: BatchMentorTotals;
+  mentor_payments?: MentorPayment[];
 }
 
 export type CourseBatchPayload = Partial<
