@@ -19,4 +19,9 @@ export const callsService = {
     const { data } = await api.get<CallsSummary>("/calls/summary/", { params: clean(params) });
     return data;
   },
+  /** Every call the filters pick, as a CSV file. */
+  async export(params: CallsFilters) {
+    const res = await api.get<Blob>("/calls/export/", { params: clean(params), responseType: "blob" });
+    return { blob: res.data, disposition: res.headers["content-disposition"] as string | undefined };
+  },
 };
