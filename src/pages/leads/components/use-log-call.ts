@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import { useRef } from "react";
 import type { RecordedAudio } from "@/components/voice-recorder";
 import { useAuth } from "@/context/auth";
 import { useAddCall, useUploadCallRecording } from "@/hooks/use-leads";
 import { fileSeconds } from "@/lib/audio-waveform";
-import { parseCallTime } from "@/lib/call-time";
+import { parseDurationToSeconds } from "@/lib/call-time";
 import { followUpIso } from "@/lib/leads-format";
 import type { ApiCallDirection, ApiNextBatchBody } from "@/types/leads-api";
 
@@ -27,7 +28,7 @@ export interface CallDraft {
   action: number | null;
   /** The lead status picked as the outcome (its id), or empty. */
   outcome: string;
-  /** As typed: "5" is 5 min, "1.5" or "1:5" is 1 min 50 sec (lib/call-time.ts). */
+  /** As typed: sent raw as duration_input (4:19, 4.19, 4m19s, 259). */
   duration: string;
   recording: CallRecording;
   /** When the call was made; empty means now. */
@@ -72,8 +73,7 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   /** `onError` gets the error too (the hook toasts it), e.g. to show a field's message. */
   async function log(call: CallDraft, onError?: (error: unknown) => void): Promise<boolean> {
     if (lead?.apiId == null) return false;
-    const seconds = parseCallTime(call.duration);
-    if (seconds == null) return false;
+    if (parseDurationToSeconds(call.duration) == null) return false;
     message.current = call.savedMessage;
     let saved;
     try {
@@ -83,7 +83,8 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
         direction: call.direction,
         action: call.action,
         status: call.outcome ? Number(call.outcome) : null,
-        duration_seconds: seconds,
+        // Raw text: the backend parses duration_input exactly (4.19 = 4m05s, 4:19 = 259s).
+        duration_input: call.duration.trim(),
         notes: call.notes.trim() || null,
         next_followup_at: call.nextDate ? followUpIso(call.nextDate, call.nextTime) : null,
         next_action: call.nextAction.trim() || null,
@@ -107,4 +108,19 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   }
 
   return { log, saving: addCall.isPending || uploadRecording.isPending };
+}
+
+/** Duration-related backend error to show on the field (invalid input or balance). */
+export function durationErrorOf(error: unknown): string | null {
+  if (!axios.isAxiosError(error)) return null;
+  const data = error.response?.data;
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  for (const key of ["duration_input", "duration_seconds"]) {
+    const value = d[key];
+    const text = Array.isArray(value) ? String(value[0] ?? "") : typeof value === "string" ? value : "";
+    if (text) return text;
+  }
+  if (typeof d.detail === "string" && /insufficient call minutes/i.test(d.detail)) return d.detail;
+  return null;
 }

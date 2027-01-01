@@ -18,7 +18,7 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useApiLead } from "@/hooks/use-leads";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
-import { parseCallTime } from "@/lib/call-time";
+import { parseDurationToSeconds } from "@/lib/call-time";
 import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
 import { sameNumber } from "@/lib/phone";
 import {
@@ -45,7 +45,7 @@ import { EnrollDialog } from "./enroll-dialog";
 import { NextBatchFields } from "./next-batch-fields";
 import { type CounselorOf, useCounselorCheck } from "./use-counselor-check";
 import { useCallNotReceived } from "./use-call-not-received";
-import { type CallDraft, EMPTY_CALL, useLogCall } from "./use-log-call";
+import { type CallDraft, durationErrorOf, EMPTY_CALL, useLogCall } from "./use-log-call";
 
 /** When the call was, in one tap (Add call). */
 const CALLED_AT = [
@@ -145,6 +145,7 @@ function LogCallForm({
     pickLead ? { ...EMPTY_CALL, callDate: now.date, callTime: now.time } : EMPTY_CALL,
   );
   const [recording, setRecording] = useState(false);
+  const [durationError, setDurationError] = useState<string | null>(null);
   const [pickedLead, setPickedLead] = useState("");
   const [leadSearch, setLeadSearch] = useState("");
   const leadOptionsQ = useLeadOptions(pickLead ? leadSearch : "");
@@ -237,7 +238,15 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    setDurationError(null);
+    if (parseDurationToSeconds(draft.duration) == null) {
+      setDurationError("Enter a valid duration like 4:19, 4.19, 4m19s, or 259 seconds");
+      return;
+    }
+    if (!(await logCall.log(draft, (e) => {
+      setNextBatchErrors(nextBatchErrorsOf(e));
+      setDurationError(durationErrorOf(e));
+    }))) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -260,9 +269,7 @@ function LogCallForm({
         loading={logCall.saving}
         variant="brand"
         onClick={() => void submit()}
-        disabled={
-          saving || recording || target?.apiId == null || (pickLead && !call.callDate) || parseCallTime(call.duration) == null
-        }
+        disabled={saving || recording || target?.apiId == null || (pickLead && !call.callDate)}
       >
         {pickLead ? "Add call" : "Log call"}
       </Button>
@@ -378,7 +385,15 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField
+            flexible
+            value={call.duration}
+            onChange={(v) => {
+              set("duration", v);
+              setDurationError(null);
+            }}
+            error={durationError}
+          />
         </div>
 
         <div className="grid content-start gap-4">

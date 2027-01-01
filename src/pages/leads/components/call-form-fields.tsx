@@ -8,10 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
-import { parseCallTime } from "@/lib/call-time";
+import { formatDurationPreview, parseCallTime, parseDurationToSeconds } from "@/lib/call-time";
 import { formatDuration } from "@/lib/leads-format";
 import { DAY_CHIPS, TIME_CHIPS, dayFromNow } from "@/lib/quick-times";
-import { cn } from "@/lib/utils";
 import type { ApiCallDirection } from "@/types/leads-api";
 import type { CallRecording } from "./use-log-call";
 
@@ -28,43 +27,71 @@ const DURATION_CHIPS = [
   { label: "15m", minutes: "15" },
 ];
 
+/** Chips for the flexible duration_input field: "1" alone means 1 second there. */
+const FLEX_DURATION_CHIPS = [
+  { label: "30s", minutes: "0:30" },
+  { label: "1m", minutes: "1:00" },
+  { label: "2m", minutes: "2:00" },
+  { label: "5m", minutes: "5:00" },
+  { label: "10m", minutes: "10:00" },
+  { label: "15m", minutes: "15:00" },
+];
+
 function sizeText(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Call length as typed: minutes, or minutes and seconds (lib/call-time.ts), with one-tap lengths. */
+/** Call length as typed (MM:SS / 4m19s / raw seconds), with a live preview.
+ * `flexible` mirrors the backend's duration_input; the default keeps talk-time
+ * fields where "5" means 5 minutes.
+ */
 export function DurationField({
   value,
   onChange,
   label = "Duration",
   id,
+  error,
+  flexible = false,
 }: {
   value: string;
   onChange: (minutes: string) => void;
   label?: string;
   id?: string;
+  error?: string | null;
+  flexible?: boolean;
 }) {
-  const seconds = parseCallTime(value);
+  const seconds = flexible ? parseDurationToSeconds(value) : parseCallTime(value);
+  const invalid = value.trim() !== "" && seconds == null;
+  const message = error ?? (invalid ? "Enter a duration like 4:19, 4m19s, or 259 seconds" : null);
+  const chips = flexible ? FLEX_DURATION_CHIPS : DURATION_CHIPS;
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        inputMode="decimal"
+        inputMode="text"
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder={flexible ? "MM:SS, e.g. 4:19" : "e.g. 5 or 1:30"}
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={!!message}
         onChange={(e) => onChange(e.target.value)}
       />
-      {value.trim() && (
-        <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
+      {message ? (
+        <p className="-mt-1 text-xs text-destructive">{message}</p>
+      ) : value.trim() && seconds != null ? (
+        <p className="-mt-1 text-xs text-muted-foreground">
+          {flexible
+            ? `= ${formatDurationPreview(seconds)}`
+            : formatDuration(seconds)}
         </p>
-      )}
+      ) : null}
       <div className="flex flex-wrap gap-1.5">
-        {DURATION_CHIPS.map((c) => (
-          <Chip key={c.label} active={value === c.minutes} onClick={() => onChange(value === c.minutes ? "" : c.minutes)}>
+        {chips.map((c) => (
+          <Chip
+            key={c.label}
+            active={value === c.minutes}
+            onClick={() => onChange(value === c.minutes ? "" : c.minutes)}
+          >
             {c.label}
           </Chip>
         ))}
