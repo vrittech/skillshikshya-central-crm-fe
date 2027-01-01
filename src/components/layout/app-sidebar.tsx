@@ -23,6 +23,7 @@ import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
 import { cn } from "@/lib/utils";
 import { useTaskBadge } from "@/hooks/use-tasks";
+import { usePaymentChanges, usePaymentEditRights } from "@/hooks/use-payment-changes";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
@@ -156,9 +157,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "payment-changes" && collapsed && <PaymentChangesBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "payment-changes" && !collapsed && <PaymentChangesBadge />}
     </NavLink>
   );
 }
@@ -245,6 +248,23 @@ function TaskBadge({ dot = false }: { dot?: boolean }) {
     <span
       className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
       title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+/** Waiting payment edits count for approvers (lead.change_payment). */
+function PaymentChangesBadge({ dot = false }: { dot?: boolean }) {
+  const { direct } = usePaymentEditRights();
+  const q = usePaymentChanges({ status: "pending", page_size: 1 }, direct);
+  const n = q.data?.count ?? 0;
+  if (!direct || n === 0) return null;
+  if (dot) return <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500 text-white" aria-hidden />;
+  return (
+    <span
+      className="ml-auto min-w-5 rounded-full bg-amber-500 px-1.5 text-center text-[11px] leading-5 font-semibold text-white tabular-nums"
+      title={`${n} payment edit${n === 1 ? "" : "s"} waiting for approval`}
     >
       {n > 99 ? "99+" : n}
     </span>

@@ -345,6 +345,7 @@ function PaymentForm({
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
   const left = target ? Number(target.remaining_amount) : null;
+  const pending = target ? Number(target.pending_total ?? 0) : 0;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -360,8 +361,11 @@ function PaymentForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
-  // What can be paid now: what is left, less the discount given with it.
-  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  // What can be paid now: remaining - pending - discount (unclamped, matching
+  // services.payment_refusal after perform_create applies the discount).
+  const canTakeNow = left != null ? round(left - pending) : null;
+  const leftAfter = left != null ? round(left - pending - discountNum) : null;
+  const blocked = leftAfter != null && leftAfter <= 0;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
@@ -369,12 +373,18 @@ function PaymentForm({
         ? `More than left to pay (${formatNPR(left)})`
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
-  const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
+  const nothingLeftMessage =
+    pending > 0
       ? hasDiscount
+        ? `Nothing left to pay (${formatNPR(pending)} pending after discount).`
+        : `Nothing left to pay (${formatNPR(pending)} pending).`
+      : hasDiscount
         ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
+        : "Nothing left to pay";
+  const amountError = blocked
+    ? nothingLeftMessage
+    : amount
+      ? paymentAmountError(amount, leftAfter)
       : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
@@ -494,6 +504,7 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={blocked}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
@@ -502,10 +513,17 @@ function PaymentForm({
               {amountError || serverErrors.amount ? (
                 <FieldError>{amountError || serverErrors.amount}</FieldError>
               ) : (
-                left != null && (
+                left != null &&
+                canTakeNow != null && (
                   <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                    {pending > 0 ? (
+                      <>
+                        {formatNPR(canTakeNow)} can be taken now ({formatNPR(pending)} pending)
+                      </>
+                    ) : (
+                      <>Left to pay {formatNPR(left)}</>
+                    )}
+                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(leftAfter)}</>}
                   </p>
                 )
               )}
@@ -606,7 +624,7 @@ function PaymentForm({
             variant="brand"
             onClick={submit}
             disabled={
-              saving || !!amountError || !!discountError || reasonMissing || !effectiveEnrollmentId || account == null
+              saving || blocked || !!amountError || !!discountError || reasonMissing || !effectiveEnrollmentId || account == null
             }
           >
             Record payment

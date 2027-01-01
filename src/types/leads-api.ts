@@ -592,6 +592,8 @@ export interface ApiEnrollment {
   refunds_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
+  /** Sum of payments still pending (not yet confirmed or voided). */
+  pending_total?: string;
   is_full_paid: boolean;
   /** The agent the sale counts for. Fixed at confirm; then only Change agent moves it. */
   sold_by?: number | null;
@@ -897,7 +899,7 @@ export interface ApiPaymentPendingChange {
 /** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
 export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
 
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled" | "outdated";
 
 /** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
 export interface ApiPaymentChange {
