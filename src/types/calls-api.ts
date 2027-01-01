@@ -11,6 +11,7 @@ export interface ApiCall {
   caller: string;
   phone_number: string;
   duration_seconds: number;
+  duration_formatted: string;
   outcome: string | null;
   notes: string | null;
   recording_url: string | null;
@@ -28,6 +29,8 @@ export interface CallsFilters {
   outcome?: string;
   /** Who logged the call (user id). */
   created_by?: number;
+  branch_id?: number;
+  ordering?: string;
   /** Whole days, YYYY-MM-DD. */
   date_from?: string;
   date_to?: string;
@@ -46,4 +49,8 @@ export interface CallsSummary {
   average_seconds: number;
   inbound: number;
   outbound: number;
+  total_formatted: string;
+  connect_rate: number;
+  by_day: { date: string; calls: number; seconds: number }[];
+  by_user: { user_id: number | null; name: string; calls: number; seconds: number }[];
 }
