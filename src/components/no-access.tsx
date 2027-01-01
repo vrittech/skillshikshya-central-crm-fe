@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { useAuth } from "@/context/auth";
 import { useRole, type Capability } from "@/context/role";
 
 export function NoAccess() {
@@ -22,4 +23,10 @@ export function RequireCaps({
 }) {
   const { canAll } = useRole();
   return canAll(caps) ? <>{children}</> : <NoAccess />;
+}
+
+/** Shows the page only to users with this Django right. */
+export function RequirePerm({ perm, children }: { perm: string; children: React.ReactNode }) {
+  const { hasPerm } = useAuth();
+  return hasPerm(perm) ? <>{children}</> : <NoAccess />;
 }
