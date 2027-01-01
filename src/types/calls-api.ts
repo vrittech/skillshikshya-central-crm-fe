@@ -20,6 +20,8 @@ export interface ApiCall {
   created_by: number | null;
   created_by_name: string | null;
   created_at: string;
+  /** "MM:SS". */
+  duration_formatted: string;
 }
 
 export interface CallsFilters {
@@ -31,6 +33,8 @@ export interface CallsFilters {
   /** Whole days, YYYY-MM-DD. */
   date_from?: string;
   date_to?: string;
+  /** e.g. "-call_timestamp", "duration_seconds". */
+  ordering?: string;
 }
 
 export interface CallsParams extends CallsFilters {
@@ -46,4 +50,12 @@ export interface CallsSummary {
   average_seconds: number;
   inbound: number;
   outbound: number;
+  /** Calls longer than 0 seconds. */
+  connected_calls: number;
+  /** 0–100. */
+  connect_rate: number;
+  /** Only days with calls, by Nepal time. */
+  by_day: { date: string; calls: number }[];
+  /** The ten who logged the most. */
+  by_user: { user_id: number | null; name: string; calls: number; talk_seconds: number }[];
 }
