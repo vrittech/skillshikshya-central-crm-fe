@@ -89,7 +89,7 @@ export function CallOverview({ summary: s, loading }: { summary: CallsSummary | 
           <CardHeader>
             <CardTitle className="text-base">Calls per day</CardTitle>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
+          <CardContent className="overflow-x-auto pt-2">
             {loading ? (
               <Skeleton className="h-48 w-full" />
             ) : s?.by_day.length ? (
