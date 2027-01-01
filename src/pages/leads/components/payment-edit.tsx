@@ -443,6 +443,7 @@ const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
   approved: "bg-emerald-500/15 text-emerald-700",
   rejected: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
+  outdated: "bg-muted text-muted-foreground",
 };
 
 export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
