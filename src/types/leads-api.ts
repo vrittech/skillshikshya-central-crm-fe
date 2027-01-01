@@ -595,6 +595,7 @@ export interface ApiEnrollment {
   refunds_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
+  pending_total?: string;
   is_full_paid: boolean;
   /** The agent the sale counts for. Fixed at confirm; then only Change agent moves it. */
   sold_by?: number | null;
@@ -1131,6 +1132,7 @@ export interface ApiEnrollmentListRow {
   agreed_amount: string;
   total_paid: string;
   remaining_amount: string;
+  pending_total?: string;
   is_full_paid: boolean;
   /** The agent the sale counts for, and the day of the sale. */
   sold_by?: number | null;

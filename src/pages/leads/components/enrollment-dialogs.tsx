@@ -344,7 +344,8 @@ function PaymentForm({
   // Money comes in on an enrollment that is still open.
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
-  const left = target ? Number(target.remaining_amount) : null;
+  const pendingTotal = target ? Number(target.pending_total ?? 0) : 0;
+  const left = target ? round(Number(target.remaining_amount) - pendingTotal) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -374,7 +375,9 @@ function PaymentForm({
     : leftAfter != null && leftAfter <= 0
       ? hasDiscount
         ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
+        : pendingTotal > 0
+          ? `Nothing left to pay (${formatNPR(pendingTotal)} pending)`
+          : "Nothing left to pay"
       : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
@@ -504,7 +507,9 @@ function PaymentForm({
               ) : (
                 left != null && (
                   <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
+                    {pendingTotal > 0
+                      ? `${formatNPR(Math.max(left, 0))} can be taken now (${formatNPR(pendingTotal)} pending)`
+                      : `Left to pay ${formatNPR(left)}`}
                     {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
                   </p>
                 )

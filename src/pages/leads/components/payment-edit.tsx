@@ -23,10 +23,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useDecidePaymentChange,
-  useEditPayment,
   usePaymentChanges,
   usePaymentEditRights,
 } from "@/hooks/use-payment-changes";
+import { useRequestPaymentCorrection } from "@/hooks/use-payment-corrections";
 import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
 import { formatDateTime, formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
 import type {
@@ -83,7 +83,7 @@ export function PaymentEditDialog({
 
 function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: () => void }) {
   const { direct } = usePaymentEditRights();
-  const edit = useEditPayment();
+  const edit = useRequestPaymentCorrection(p.leadId, p.enrollmentId);
   // A Fonepay payment keeps its amount and account.
   const online = p.payment_method === "fonepay";
   const knowsNotes = p.notes !== undefined;
@@ -126,18 +126,24 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
   function submit() {
     setErrors({});
     setTopError("");
+    const changes: Record<string, unknown> = {};
+    if (body.amount !== undefined) changes.amount = body.amount;
+    if (body.payment_date !== undefined) changes.payment_date = body.payment_date;
+    if (body.account !== undefined) changes.account_id = body.account;
+    if (body.transaction_reference !== undefined) changes.transaction_reference = body.transaction_reference;
+    if (body.notes !== undefined) changes.notes = body.notes;
     edit.mutate(
-      { leadId: p.leadId, enrollmentId: p.enrollmentId, paymentId: p.id, body: { ...body, reason: reason.trim() } },
+      { paymentId: p.id, payload: { changes, reason: reason.trim() } },
       {
         onSuccess: onClose,
-        onError: (e) => {
+        onError: (e: unknown) => {
           const fields = fieldErrorsOf(e);
           const known = ["amount", "payment_date", "account", "transaction_reference", "notes", "reason"];
           const rest = Object.entries(fields).filter(([k]) => !known.includes(k));
           setErrors(fields);
           // Non-field reasons (one edit at a time, voided, Fonepay…) go on top.
           if (rest.length > 0 || Object.keys(fields).length === 0) {
-            setTopError(rest.map(([, v]) => v).join(" ") || apiErrorMessage(e, "Could not edit the payment"));
+            setTopError(rest.map(([, v]) => v).join(" ") || apiErrorMessage(e, "Could not request payment correction"));
           }
         },
       },

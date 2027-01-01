@@ -111,6 +111,7 @@ export const navGroups: NavGroup[] = [
     label: "Money",
     items: [
       { to: "/payments", label: "Payments", icon: CreditCard, cap: ["payment.record", "payment.view"] },
+      { to: "/payment-changes", label: "Payment corrections", icon: CreditCard, cap: "payment.view" },
       { to: "/invoices", label: "Invoices", icon: FileText, cap: ["payment.record", "invoices.view"] },
       { to: "/dues", label: "Dues", icon: Wallet, cap: "reports.view" },
       { to: "/batch-profit", label: "Batch profit", icon: PiggyBank, cap: "reports.view" },
