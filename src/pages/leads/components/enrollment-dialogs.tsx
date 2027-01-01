@@ -511,11 +511,11 @@ function PaymentForm({
               {(amountError || serverErrors.amount) && (
                 <FieldError>{amountError || serverErrors.amount}</FieldError>
               )}
-              {amountLimit != null && amountLimit > 0 && (
+              {pendingLimit != null && pendingLimit > 0 && (
                 <p className="text-muted-foreground text-xs">
-                  {formatNPR(amountLimit)} can be taken now
+                  {formatNPR(pendingLimit)} can be taken now
                   {pending > 0 && ` (${formatNPR(pending)} pending)`}
-                  {hasDiscount && pendingLimit != null && <> → after discount {formatNPR(Math.max(amountLimit, 0))}</>}
+                  {hasDiscount && amountLimit != null && <> → after discount {formatNPR(Math.max(amountLimit, 0))}</>}
                 </p>
               )}
             </div>

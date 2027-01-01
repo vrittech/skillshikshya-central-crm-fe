@@ -1077,7 +1077,7 @@ export interface ApiEnrollmentListRow {
   listed_fee: string;
   agreed_amount: string;
   total_paid: string;
-  pending_total?: string;
+  pending_total: string;
   remaining_amount: string;
   is_full_paid: boolean;
   /** The agent the sale counts for, and the day of the sale. */
