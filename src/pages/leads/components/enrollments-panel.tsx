@@ -91,8 +91,7 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
-import { PaymentEditState } from "./payment-edit";
-import { usePaymentEditRights } from "@/hooks/use-payment-changes";
+import { PaymentCorrectionState } from "./payment-correction";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
 
@@ -290,7 +289,6 @@ function Fee({ label: l, value, strong }: { label: string; value: string; strong
 
 function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollment: ApiEnrollment }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
   const { payments, isLoading } = useEnrollmentPayments(leadId, enrollment.id);
 
   if (isLoading) return <Skeleton className="h-16 w-full rounded-xl" />;
@@ -313,10 +311,10 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
             <VoidNote payment={p} />
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <PaymentEditState payment={p} />
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-sm:max-w-[45%]">
+            <PaymentCorrectionState payment={p} />
             <PaymentPill status={p.status} />
-            {(can("payment.manage") || editRights.any) && leadId != null && (
+            {can("payment.manage") && leadId != null && (
               <PaymentActions
                 leadId={leadId}
                 enrollmentId={enrollment.id}
@@ -326,7 +324,7 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
                 receiptNumber={p.receipt_number}
                 accountId={p.account}
                 accountName={p.account_name}
-                edit={p}
+                correct={p}
               />
             )}
           </div>
@@ -357,8 +355,9 @@ function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enroll
             </p>
           </div>
           <p className="mt-0.5 text-sm">“{h.reason}”</p>
-          {/* "Payment edited" already spells out the change in its reason. */}
-          {h.action !== "edit_payment" &&
+          {/* "Payment corrected" (once "Payment edited") already spells out the change in its reason. */}
+          {h.action !== "correct_payment" &&
+            h.action !== "edit_payment" &&
             (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
             <p
               className={cn(
@@ -1226,7 +1225,6 @@ export function EnrollmentsPanel({
 /** Payments tab (live path) — every payment of the lead across its enrollments. */
 export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
   const { rows, isLoading } = useLeadPayments(leadId);
   const { enrollments } = useLeadEnrollments(leadId);
   const [payOpen, setPayOpen] = useState(false);
@@ -1288,10 +1286,10 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
               </p>
               <VoidNote payment={p} />
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <PaymentEditState payment={p} />
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-sm:max-w-[45%]">
+              <PaymentCorrectionState payment={p} />
               <PaymentPill status={p.status} />
-              {(can("payment.manage") || editRights.any) && e && leadId != null && (
+              {can("payment.manage") && e && leadId != null && (
                 <PaymentActions
                   leadId={leadId}
                   enrollmentId={e.id}
@@ -1301,7 +1299,7 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                   receiptNumber={p.receipt_number}
                   accountId={p.account}
                   accountName={p.account_name}
-                  edit={p}
+                  correct={p}
                 />
               )}
             </div>

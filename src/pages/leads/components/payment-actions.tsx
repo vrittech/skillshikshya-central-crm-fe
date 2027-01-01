@@ -2,14 +2,11 @@ import {
   ArrowLeftRight,
   Ban,
   Check,
-  CheckCheck,
   FileText,
-  History,
   MoreHorizontal,
-  Pencil,
+  PencilLine,
   Trash2,
   Undo2,
-  X,
 } from "lucide-react";
 import { useState } from "react";
 import { HardDeleteDialog } from "@/components/hard-delete-dialog";
@@ -28,16 +25,16 @@ import { useRole } from "@/context/role";
 import { useChangePaymentAccount, useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
 import { formatNPR } from "@/lib/leads-format";
 import { AccountChips } from "./payment-fields";
-import { canEditPayment, useDecidePaymentChange, usePaymentEditRights } from "@/hooks/use-payment-changes";
-import { PaymentEditDialog, PaymentEditsDialog, RejectEditDialog, type EditablePayment } from "./payment-edit";
+import { useDecidePaymentChange } from "@/hooks/use-payment-changes";
+import type { PaymentChangeState } from "@/types/payment-changes";
+import { RequestCorrectionDialog, type CorrectablePayment } from "./payment-correction";
 
 /**
- * One payment's "…" menu: Edit (at once, or asked for and approved; with a
- * reason), Approve / Reject / Cancel a waiting edit, See edits, Confirm
- * (pending -> successful), Create receipt (a successful payment whose receipt
- * was cancelled), Change account and Void (both need a reason), and Delete (for
- * good, with a reason). The edit items need `edit` (the payment's fields); the
- * rest need Payment: Edit.
+ * One payment's "…" menu: Request correction (someone else approves it) or
+ * Withdraw my waiting one, Confirm (pending -> successful), Create receipt (a
+ * successful payment whose receipt was cancelled), Change account and Void
+ * (both need a reason), and Delete (for good, with a reason). All but Delete
+ * need Payment: Edit.
  */
 export function PaymentActions({
   leadId,
@@ -48,7 +45,7 @@ export function PaymentActions({
   receiptNumber,
   accountId,
   accountName,
-  edit,
+  correct,
 }: {
   leadId: number;
   enrollmentId: number;
@@ -59,17 +56,12 @@ export function PaymentActions({
   receiptNumber?: string | null;
   accountId?: number | null;
   accountName?: string;
-  /** The payment's fields, to edit it (or ask for an edit). Left out: no Edit button. */
-  edit?: Omit<EditablePayment, "id" | "leadId" | "enrollmentId" | "status" | "amount" | "account" | "account_name">;
+  /** The payment's other fields and its waiting correction. Left out: no Request correction. */
+  correct?: Pick<CorrectablePayment, "payment_date" | "transaction_reference" | "notes" | "payment_method"> &
+    Pick<PaymentChangeState, "pending_change">;
 }) {
   const { can } = useRole();
   const manage = can("payment.manage");
-  const rights = usePaymentEditRights();
-  const [editOpen, setEditOpen] = useState(false);
-  const editable: EditablePayment | null = edit
-    ? { ...edit, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }
-    : null;
-  const showEdit = !!editable && rights.any && canEditPayment(editable);
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { user, hasPerm } = useAuth();
@@ -80,50 +72,28 @@ export function PaymentActions({
   const mutation = usePaymentAction();
   const changeAccount = useChangePaymentAccount();
   const ids = { leadId, enrollmentId, id: paymentId };
-  const canVoid = status === "pending" || status === "successful";
   const needsReceipt = status === "successful" && receiptNumber === null;
 
-  const pc = edit?.pending_change ?? null;
-  const editCount = edit?.edit_count ?? 0;
-  const decideEdit = useDecidePaymentChange();
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [editsOpen, setEditsOpen] = useState(false);
-  const canDecideEdit = !!pc && rights.direct;
-  const canCancelEdit = !!pc && pc.requested_by != null && pc.requested_by === user?.id;
+  const open = status === "pending" || status === "successful";
+  const waiting = correct?.pending_change;
+  const isMine = waiting?.requested_by === user?.id;
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const withdraw = useDecidePaymentChange();
 
   // Everything sits in one "…" menu, in this order.
   const main = [
-    showEdit && (
-      <DropdownMenuItem key="edit" onSelect={() => setEditOpen(true)}>
-        <Pencil /> {rights.direct ? "Edit payment" : "Ask for an edit"}
+    manage && correct && open && !waiting && (
+      <DropdownMenuItem key="correct" onSelect={() => setCorrectOpen(true)}>
+        <PencilLine /> Request correction
       </DropdownMenuItem>
     ),
-    canDecideEdit && (
+    waiting && isMine && (
       <DropdownMenuItem
-        key="approve"
-        disabled={decideEdit.isPending}
-        onSelect={() => decideEdit.mutate({ id: pc.id, action: "approve" })}
+        key="withdraw"
+        disabled={withdraw.isPending}
+        onSelect={() => withdraw.mutate({ id: waiting.id, action: "cancel" })}
       >
-        <CheckCheck /> Approve edit
-      </DropdownMenuItem>
-    ),
-    canDecideEdit && (
-      <DropdownMenuItem key="reject" onSelect={() => setRejectOpen(true)}>
-        <X /> Reject edit
-      </DropdownMenuItem>
-    ),
-    canCancelEdit && (
-      <DropdownMenuItem
-        key="cancel-edit"
-        disabled={decideEdit.isPending}
-        onSelect={() => decideEdit.mutate({ id: pc.id, action: "cancel" })}
-      >
-        <Undo2 /> Cancel my edit
-      </DropdownMenuItem>
-    ),
-    editCount > 0 && (
-      <DropdownMenuItem key="edits" onSelect={() => setEditsOpen(true)}>
-        <History /> See edits
+        <Undo2 /> Withdraw correction
       </DropdownMenuItem>
     ),
     manage && status === "pending" && (
@@ -157,7 +127,7 @@ export function PaymentActions({
     ),
   ].filter(Boolean);
   const danger = [
-    manage && canVoid && (
+    manage && open && (
       <DropdownMenuItem key="void" variant="destructive" onSelect={() => setVoidOpen(true)}>
         <Ban /> Void payment
       </DropdownMenuItem>
@@ -191,16 +161,13 @@ export function PaymentActions({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {editable && <PaymentEditDialog open={editOpen} onClose={() => setEditOpen(false)} payment={editable} />}
-      {pc && (
-        <RejectEditDialog
-          open={rejectOpen}
-          onClose={() => setRejectOpen(false)}
-          changeId={pc.id}
-          summary={pc.summary}
+      {correct && (
+        <RequestCorrectionDialog
+          open={correctOpen}
+          onClose={() => setCorrectOpen(false)}
+          payment={{ ...correct, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }}
         />
       )}
-      {editCount > 0 && <PaymentEditsDialog paymentId={paymentId} open={editsOpen} onClose={() => setEditsOpen(false)} />}
       {canDelete && (
         <HardDeleteDialog
           open={deleteOpen}

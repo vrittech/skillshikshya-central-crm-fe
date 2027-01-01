@@ -1,68 +1,58 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
 import { paymentChangesService } from "@/services/payment-changes.service";
-import type { ApiPaymentEditBody, ApiPaymentPendingChange, PaymentChangeListParams } from "@/types/leads-api";
+import type { PaymentChangeDecision, PaymentChangeListParams, RequestChangeBody } from "@/types/payment-changes";
 
-/** Who may edit a payment: at once (Payment: Edit), or by asking (Payment edits: Ask for an edit). */
-export function usePaymentEditRights() {
-  const { hasPerm } = useAuth();
-  const direct = hasPerm("lead.change_payment");
-  const ask = hasPerm("lead.add_paymentchange");
-  return { direct, ask, any: direct || ask };
-}
+const DONE = { approve: "Correction approved", reject: "Correction rejected", cancel: "Correction withdrawn" };
 
-/** Pending and successful payments can be edited, one edit at a time. */
-export function canEditPayment(p: { status: string; pending_change?: ApiPaymentPendingChange | null }) {
-  return (p.status === "pending" || p.status === "successful") && !p.pending_change;
-}
-
-/** An applied edit changes the balance, the receipt and the history: refresh them all. */
+/** A decision moves the balance, the receipt and the history: fetch them all again. */
 function refreshMoney(qc: QueryClient) {
-  for (const key of ["lead", "enrollments", "payments", "invoices", "payment-changes", "notifications"]) {
+  for (const key of ["payment-changes", "lead", "enrollments", "payments", "invoices"]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
 }
 
-/** Payment edits: waiting, mine, or one payment's. */
-export function usePaymentChanges(params: PaymentChangeListParams, enabled = true) {
+/** One tab of the inbox, a page at a time. Needs the approve right. */
+export function usePaymentChanges(params: PaymentChangeListParams) {
   return useQuery({
-    queryKey: ["payment-changes", params],
+    queryKey: ["payment-changes", "list", params],
     queryFn: () => paymentChangesService.list(params),
-    enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-/** Edit a payment, or ask for the edit. Errors are left to the dialog. */
-export function useEditPayment() {
+/** How many wait, for the menu. */
+export function useWaitingChangesCount() {
+  return useQuery({
+    queryKey: ["payment-changes", "waiting-count"],
+    queryFn: async () => (await paymentChangesService.list({ status: "pending", page_size: 1 })).count,
+    staleTime: 30_000,
+    refetchInterval: 5 * 60_000,
+  });
+}
+
+/** Ask for a correction. The dialog shows the errors, on their fields. */
+export function useRequestChange() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { leadId: number; enrollmentId: number; paymentId: number; body: ApiPaymentEditBody }) =>
-      paymentChangesService.edit(v.leadId, v.enrollmentId, v.paymentId, v.body),
-    onSuccess: (data) => {
-      if (data.applied) toast.success("Payment updated");
-      else toast.success("Sent for approval", { description: data.change.summary.join("; ") });
+    mutationFn: (v: { leadId: number; enrollmentId: number; paymentId: number; body: RequestChangeBody }) =>
+      paymentChangesService.request(v.leadId, v.enrollmentId, v.paymentId, v.body),
+    onSuccess: () => {
+      toast.success("Sent for approval");
       refreshMoney(qc);
     },
   });
 }
 
-/** Approve, reject (optional reason) or cancel a waiting edit. */
+/** Approve, reject (with a reason) or withdraw a waiting correction. */
 export function useDecidePaymentChange() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: number; action: "approve" | "reject" | "cancel"; reason?: string }) =>
-      v.action === "approve"
-        ? paymentChangesService.approve(v.id)
-        : v.action === "reject"
-          ? paymentChangesService.reject(v.id, v.reason)
-          : paymentChangesService.cancel(v.id),
-    onSuccess: (_d, v) => {
-      toast.success(v.action === "approve" ? "Edit approved" : v.action === "reject" ? "Edit rejected" : "Edit cancelled");
-      refreshMoney(qc);
-    },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not update the edit")),
+    mutationFn: (v: PaymentChangeDecision) => paymentChangesService.decide(v),
+    onSuccess: (_data, v) => void toast.success(DONE[v.action]),
+    onError: (e) => void toast.error(apiErrorMessage(e, "Could not update the correction")),
+    // After an error too: an outdated request leaves the Waiting tab.
+    onSettled: () => refreshMoney(qc),
   });
 }

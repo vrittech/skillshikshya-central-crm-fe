@@ -42,11 +42,18 @@ function FieldError({ children }: { children?: string | null }) {
   return <p className="text-destructive text-xs">{children}</p>;
 }
 
-/** Why a payment amount can't be taken, checked against what is left to pay. */
-function paymentAmountError(amount: string | undefined, left: number | null) {
+/**
+ * Why a payment amount can't be taken, or null. `left` is what can be taken
+ * now, with pending payments already off it: the server's payment_refusal rule.
+ */
+function paymentAmountError(amount: string | undefined, left: number | null, pending: number) {
   if (left == null) return null;
   if (left <= 0) return "Nothing left to pay";
-  if (Number(amount) > left) return `More than left to pay (${formatNPR(left)})`;
+  if (Number(amount) > left) {
+    return pending > 0
+      ? `Only ${formatNPR(left)} can be taken now (${formatNPR(pending)} pending)`
+      : `More than left to pay (${formatNPR(left)})`;
+  }
   return null;
 }
 
@@ -344,7 +351,10 @@ function PaymentForm({
   // Money comes in on an enrollment that is still open.
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
-  const left = target ? Number(target.remaining_amount) : null;
+  // Payments still pending count as on their way, as they do on the server.
+  const pending = target ? Number(target.pending_total) : 0;
+  const left = target ? round(Number(target.remaining_amount) - pending) : null;
+  const pendingCoversAll = target != null && Number(target.remaining_amount) > 0 && left != null && left <= 0;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -369,13 +379,15 @@ function PaymentForm({
         ? `More than left to pay (${formatNPR(left)})`
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
-  const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
-      ? hasDiscount
-        ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
-      : null;
+  const amountError = pendingCoversAll
+    ? `Nothing more can be taken now: ${formatNPR(pending)} is pending`
+    : amount
+      ? paymentAmountError(amount, leftAfter, pending)
+      : leftAfter != null && leftAfter <= 0
+        ? hasDiscount
+          ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
+          : "Nothing left to pay"
+        : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
 
@@ -494,6 +506,7 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={pendingCoversAll}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
@@ -504,7 +517,9 @@ function PaymentForm({
               ) : (
                 left != null && (
                   <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
+                    {pending > 0
+                      ? `${formatNPR(left)} can be taken now (${formatNPR(pending)} pending)`
+                      : `Left to pay ${formatNPR(left)}`}
                     {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
                   </p>
                 )
