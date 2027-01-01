@@ -20,6 +20,9 @@ React frontend for SkillShikshya Central CRM (counseling & sales operations).
 
 ## Development
 
+Requires Node.js 20.19+ or 22.12+ (Node 22 is recommended; `.nvmrc` selects it).
+With [nvm](https://github.com/nvm-sh/nvm), run `nvm install` and `nvm use` first.
+
 Backend must be running at `http://localhost:8188` (Vite proxies `/api` to it), and its `realtime` service at `http://localhost:8189` for live updates (Vite proxies `/ws/` to it).
 
 ```bash
