@@ -55,51 +55,45 @@ export function PaymentChangesTable({ mode }: { mode: "approve" | "mine" }) {
         </div>
       )}
       <div className="bg-card overflow-hidden rounded-lg border">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Student</TableHead>
-                <TableHead>Course</TableHead>
-                <TableHead>Change</TableHead>
-                <TableHead>Reason</TableHead>
-                {mode === "approve" && status === "pending" ? <TableHead>Asked by</TableHead> : <TableHead>Status</TableHead>}
-                <TableHead>When</TableHead>
-                <TableHead className="w-16 text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {q.isLoading &&
-                Array.from({ length: 3 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell colSpan={cols}>
-                      <Skeleton className="h-6 w-full" />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              {!q.isLoading && q.isError && (
+        {!q.isLoading && q.isError ? (
+          <div className="text-destructive px-4 py-10 text-center text-sm">
+            {apiErrorMessage(q.error, "Couldn't load payment edits.")}
+          </div>
+        ) : !q.isLoading && rows.length === 0 ? (
+          <div className="px-4 py-14 text-center">
+            <FilePenLine className="text-muted-foreground mx-auto size-8 opacity-40" />
+            <p className="text-muted-foreground mt-2 text-sm">
+              {mode === "approve"
+                ? status === "pending"
+                  ? "No edits waiting for approval."
+                  : `No ${status} edits.`
+                : "You haven't asked for any edits."}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={cols} className="text-destructive py-10 text-center text-sm">
-                    {apiErrorMessage(q.error, "Couldn't load payment edits.")}
-                  </TableCell>
+                  <TableHead>Student</TableHead>
+                  <TableHead>Course</TableHead>
+                  <TableHead>Change</TableHead>
+                  <TableHead>Reason</TableHead>
+                  {mode === "approve" && status === "pending" ? <TableHead>Asked by</TableHead> : <TableHead>Status</TableHead>}
+                  <TableHead>When</TableHead>
+                  <TableHead className="w-16 text-right">Action</TableHead>
                 </TableRow>
-              )}
-              {!q.isLoading && !q.isError && rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={cols} className="py-14 text-center">
-                    <FilePenLine className="text-muted-foreground mx-auto size-8 opacity-40" />
-                    <p className="text-muted-foreground mt-2 text-sm">
-                      {mode === "approve"
-                        ? status === "pending"
-                          ? "No edits waiting for approval."
-                          : `No ${status} edits.`
-                        : "You haven't asked for any edits."}
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-              {!q.isError &&
-                rows.map((c) => (
+              </TableHeader>
+              <TableBody>
+                {q.isLoading &&
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={cols}>
+                        <Skeleton className="h-6 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                {rows.map((c) => (
                   <TableRow
                     key={c.id}
                     className="cursor-pointer"
@@ -139,9 +133,10 @@ export function PaymentChangesTable({ mode }: { mode: "approve" | "mine" }) {
                     </TableCell>
                   </TableRow>
                 ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableBody>
+            </Table>
+          </div>
+        )}
         <ListPager
           page={page}
           pageSize={pageSize}
