@@ -50,7 +50,7 @@ export default function PaymentCorrectionsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl leading-8 font-semibold tracking-[-0.48px]">Payment corrections</h1>
-        <p className="font-general-sans mt-1 leading-5 text-[#4a5565]">
+        <p className="text-muted-foreground mt-1 leading-5">
           Requests to fix a payment. Someone other than the person who asked approves or rejects each one.
         </p>
       </div>

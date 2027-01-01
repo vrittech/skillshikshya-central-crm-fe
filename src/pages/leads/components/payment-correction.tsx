@@ -287,7 +287,7 @@ function CorrectionForm({
           {errors.reason && <p className="text-destructive text-xs">{errors.reason}</p>}
         </div>
         {newReceipt && (
-          <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 sm:col-span-2">
+          <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 sm:col-span-2 dark:text-amber-500">
             Once approved, the old receipt is cancelled and a new one issued.
           </p>
         )}
@@ -370,7 +370,7 @@ export function PaymentCorrectionState({
         {waiting && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700">
+              <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700 dark:text-amber-500">
                 <Hourglass className="size-3" /> Correction waiting
               </Badge>
             </TooltipTrigger>
@@ -433,8 +433,8 @@ export function PaymentCorrectionState({
 }
 
 const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
-  pending: "bg-amber-500/10 text-amber-700",
-  approved: "bg-emerald-500/15 text-emerald-700",
+  pending: "bg-amber-500/10 text-amber-700 dark:text-amber-500",
+  approved: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   rejected: "bg-destructive/10 text-destructive",
   outdated: "bg-muted text-muted-foreground",
   withdrawn: "bg-muted text-muted-foreground",
