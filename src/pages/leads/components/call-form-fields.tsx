@@ -1,5 +1,5 @@
 import { FileAudio, MessageCircle, PhoneIncoming, PhoneOutgoing, Upload, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Chip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
@@ -20,51 +20,63 @@ const MAX_RECORDING_BYTES = 25 * 1024 * 1024;
 const RECORDING_ACCEPT = "audio/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.webm";
 
 const DURATION_CHIPS = [
-  { label: "30s", minutes: "0:30" },
-  { label: "1m", minutes: "1" },
-  { label: "2m", minutes: "2" },
-  { label: "5m", minutes: "5" },
-  { label: "10m", minutes: "10" },
-  { label: "15m", minutes: "15" },
+  { label: "30s", value: "0:30" },
+  { label: "1m", value: "1:00" },
+  { label: "2m", value: "2:00" },
+  { label: "5m", value: "5:00" },
+  { label: "10m", value: "10:00" },
+  { label: "15m", value: "15:00" },
 ];
 
 function sizeText(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Call length as typed: minutes, or minutes and seconds (lib/call-time.ts), with one-tap lengths. */
+/**
+ * Call length as typed (lib/call-time.ts), with a preview of how it is read and one-tap lengths.
+ * `error` is the server's message about it, shown in place of the preview.
+ */
 export function DurationField({
   value,
   onChange,
   label = "Duration",
-  id,
+  id: givenId,
+  error,
 }: {
   value: string;
-  onChange: (minutes: string) => void;
+  onChange: (typed: string) => void;
   label?: string;
   id?: string;
+  error?: string;
 }) {
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const seconds = parseCallTime(value);
+  const problem = error ?? (seconds == null ? "Enter minutes and seconds, e.g. 4:19, up to 24 hours" : undefined);
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        inputMode="decimal"
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder="MM:SS, e.g. 4:19"
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={!!problem}
+        aria-describedby={`${id}-message`}
         onChange={(e) => onChange(e.target.value)}
       />
-      {value.trim() && (
-        <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
+      {(problem || value.trim()) && (
+        <p
+          id={`${id}-message`}
+          aria-live="polite"
+          className={cn("-mt-1 text-xs", problem ? "text-destructive" : "text-muted-foreground")}
+        >
+          {problem ?? `= ${seconds ? formatDuration(seconds) : "0 sec"}`}
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
         {DURATION_CHIPS.map((c) => (
-          <Chip key={c.label} active={value === c.minutes} onClick={() => onChange(value === c.minutes ? "" : c.minutes)}>
+          <Chip key={c.label} active={value === c.value} onClick={() => onChange(value === c.value ? "" : c.value)}>
             {c.label}
           </Chip>
         ))}

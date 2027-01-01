@@ -16,7 +16,7 @@ import { useRole } from "@/context/role";
 import { useCompleteFollowup } from "@/hooks/use-followups";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { counselorNeededIn } from "@/lib/counselor-needed";
-import { parseCallTime } from "@/lib/call-time";
+import { callTimeErrorOf, parseCallTime } from "@/lib/call-time";
 import { followUpIso, formatDateToNepalIso, morningOf } from "@/lib/leads-format";
 import {
   EMPTY_NEXT_BATCH,
@@ -121,7 +121,8 @@ function CompleteForm({
   const [action, setAction] = useState<ApiLeadAction | null>(null);
   const [when, setWhen] = useState<When | null>(null);
   const [purpose, setPurpose] = useState(target.purpose ?? "");
-  const [talkMinutes, setTalkMinutes] = useState("");
+  const [talkTime, setTalkTime] = useState("");
+  const [talkTimeError, setTalkTimeError] = useState<string>();
   // Talk time logs a call: only the lead's counselor does. Set when the server asks.
   const [askCounselor, setAskCounselor] = useState<{ counselor: string | null } | null>(null);
 
@@ -136,7 +137,7 @@ function CompleteForm({
 
   const statuses = (statusesQ.data?.results ?? []).filter((s) => s.is_active || String(s.id) === statusId);
   const status = statusId && Number(statusId) !== target.statusId ? Number(statusId) : null;
-  const talkSeconds = parseCallTime(talkMinutes);
+  const talkSeconds = parseCallTime(talkTime);
   // A lead marked not interested gets no follow-up; next batch gets its own.
   const canFollowUp = can("followups.add") && action?.kind !== "not_interested" && !wantsBatch;
   const next = canFollowUp && when?.date ? "follow_up" : "done";
@@ -178,6 +179,7 @@ function CompleteForm({
           const needed = counselorNeededIn(e);
           if (needed) setAskCounselor(needed);
           setBatchErrors(nextBatchErrorsOf(e));
+          setTalkTimeError(callTimeErrorOf(e));
         },
       },
     );
@@ -212,7 +214,16 @@ function CompleteForm({
         </div>
 
         {can("calls.log") && (
-          <DurationField id="followup-talk-time" label="Talk time" value={talkMinutes} onChange={setTalkMinutes} />
+          <DurationField
+            id="followup-talk-time"
+            label="Talk time"
+            value={talkTime}
+            onChange={(v) => {
+              setTalkTime(v);
+              setTalkTimeError(undefined);
+            }}
+            error={talkTimeError}
+          />
         )}
 
         {statuses.length > 0 && (

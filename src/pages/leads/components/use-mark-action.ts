@@ -34,7 +34,7 @@ export function useMarkAction(
     try {
       await add.mutateAsync({
         call_timestamp: new Date().toISOString(),
-        caller: user?.id ?? null,
+        caller: user?.name || user?.email || null,
         direction: "outbound",
         outcome: action.name,
         action: action.id,

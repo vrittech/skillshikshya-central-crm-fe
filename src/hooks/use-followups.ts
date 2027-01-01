@@ -200,8 +200,11 @@ export function useCompleteFollowup() {
       void qc.invalidateQueries({ queryKey: ["followups"] });
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
-      // Talk time logged a call.
-      if (body.talk_seconds) void qc.invalidateQueries({ queryKey: ["calls"] });
+      // Talk time logged a call and used call minutes.
+      if (body.talk_seconds) {
+        void qc.invalidateQueries({ queryKey: ["calls"] });
+        void qc.invalidateQueries({ queryKey: ["call-minutes"] });
+      }
     },
     onError: (e) => {
       // Not the lead's counselor: the dialog asks them to assign themselves.

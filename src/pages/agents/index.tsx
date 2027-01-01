@@ -3,11 +3,12 @@
  * sales, money in, refunds, lost sales and money owed, per agent. A row opens
  * the agent's sales, pending enrollments, refunds, leads and agent changes.
  */
-import { ArrowDown, ArrowUp, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DailyBarChart, MeterList, type MeterRow } from "@/components/charts";
 import { DateRange } from "@/components/date-range";
+import { SortHead } from "@/components/sort-head";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -180,38 +181,6 @@ type SortKey =
 function sortValue(row: AgentRow, key: SortKey): number | string {
   if (key === "name") return agentName(row).toLowerCase();
   return num(row[key] as Money | number | null);
-}
-
-function SortHead({
-  label,
-  k,
-  sort,
-  onSort,
-  className,
-}: {
-  label: string;
-  k: SortKey;
-  sort: { key: SortKey; desc: boolean };
-  onSort: (k: SortKey) => void;
-  className?: string;
-}) {
-  const active = sort.key === k;
-  const Icon = sort.desc ? ArrowDown : ArrowUp;
-  return (
-    <TableHead className={className}>
-      <button
-        type="button"
-        onClick={() => onSort(k)}
-        className={cn(
-          "inline-flex items-center gap-1 whitespace-nowrap hover:underline",
-          active && "text-foreground",
-        )}
-      >
-        {label}
-        {active && <Icon className="size-3" />}
-      </button>
-    </TableHead>
-  );
 }
 
 function Sub({ children }: { children: React.ReactNode }) {

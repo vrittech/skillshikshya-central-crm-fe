@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
+import { minutesText } from "@/lib/call-minutes";
 import { celebrate } from "@/lib/celebrate";
 import { isJoinType } from "@/lib/join-type";
 import { isOrigin } from "@/lib/lead-origin";
@@ -419,15 +420,21 @@ export function useAssignLead() {
 export function useAddCall(
   leadId?: number,
   done: string | ((payload: Partial<ApiLeadCall>) => string) = "Call logged",
+  { showBalance = false }: { showBalance?: boolean } = {},
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: (saved, payload) => {
+      // A WhatsApp call uses no call minutes, so it comes back with no balance.
+      const balance = showBalance && saved.remaining_seconds != null ? minutesText(saved.remaining_seconds) : null;
+      toast.success(typeof done === "function" ? done(payload) : done, {
+        description: balance && `Call minutes left: ${balance}`,
+      });
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
     },

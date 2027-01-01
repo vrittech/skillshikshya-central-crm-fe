@@ -18,7 +18,7 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useApiLead } from "@/hooks/use-leads";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
-import { parseCallTime } from "@/lib/call-time";
+import { callTimeErrorOf, parseCallTime } from "@/lib/call-time";
 import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
 import { sameNumber } from "@/lib/phone";
 import {
@@ -144,6 +144,7 @@ function LogCallForm({
   const [call, setCall] = useState<CallDraft>(() =>
     pickLead ? { ...EMPTY_CALL, callDate: now.date, callTime: now.time } : EMPTY_CALL,
   );
+  const [durationError, setDurationError] = useState<string>();
   const [recording, setRecording] = useState(false);
   const [pickedLead, setPickedLead] = useState("");
   const [leadSearch, setLeadSearch] = useState("");
@@ -237,7 +238,11 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    const saved = await logCall.log(draft, (e) => {
+      setNextBatchErrors(nextBatchErrorsOf(e));
+      setDurationError(callTimeErrorOf(e));
+    });
+    if (!saved) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -305,7 +310,7 @@ function LogCallForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label required>Date</Label>
-                <Input type="date" value={call.callDate ?? ""} onChange={(e) => set("callDate", e.target.value)} />
+                <Input type="date" max={now.date} value={call.callDate ?? ""} onChange={(e) => set("callDate", e.target.value)} />
               </div>
               <div className="grid gap-2">
                 <Label>Time</Label>
@@ -378,7 +383,14 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField
+            value={call.duration}
+            onChange={(v) => {
+              set("duration", v);
+              setDurationError(undefined);
+            }}
+            error={durationError}
+          />
         </div>
 
         <div className="grid content-start gap-4">

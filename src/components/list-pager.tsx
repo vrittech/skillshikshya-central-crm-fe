@@ -10,7 +10,7 @@ import {
 
 const PAGE_SIZES = [25, 50, 100];
 
-/** Footer for a server-paged list: "Showing 1–25 of 140", rows per page, Previous / Next. */
+/** Footer for a server-paged list: "Showing 1–25 of 140", rows per page (unless fixed), Previous / Next. */
 export function ListPager({
   page,
   pageSize,
@@ -25,7 +25,8 @@ export function ListPager({
   /** Plural, for the empty text, e.g. "enrollments". */
   noun: string;
   onPage: (page: number) => void;
-  onPageSize: (size: number) => void;
+  /** Leave out when the page size is fixed. */
+  onPageSize?: (size: number) => void;
 }) {
   const totalPages = Math.max(1, Math.ceil(count / pageSize));
   const current = Math.min(page, totalPages);
@@ -39,18 +40,20 @@ export function ListPager({
             ? `No ${noun}`
             : `Showing ${start + 1}–${Math.min(start + pageSize, count)} of ${count}`}
         </span>
-        <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
-          <SelectTrigger className="h-8 w-[4.5rem]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PAGE_SIZES.map((n) => (
-              <SelectItem key={n} value={String(n)}>
-                {n}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {onPageSize && (
+          <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
+            <SelectTrigger className="h-8 w-[4.5rem]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZES.map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <div className="flex items-center gap-1">
         <Button aria-keyshortcuts="[" variant="outline" size="sm" disabled={current <= 1} onClick={() => onPage(current - 1)}>

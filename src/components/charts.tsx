@@ -152,6 +152,8 @@ export function DailyBarChart({
 /* ------------------------------------------------------------ meter list */
 
 export interface MeterRow {
+  /** Needed when two rows can have the same label. */
+  id?: string | number;
   label: string;
   value: number;
   /** Share of the whole, 0–100. */
@@ -170,7 +172,7 @@ export function MeterList({
   return (
     <div className="space-y-3.5">
       {rows.map((r) => (
-        <div key={r.label}>
+        <div key={r.id ?? r.label}>
           <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
             <span className="truncate">{r.label}</span>
             <span className="flex shrink-0 items-baseline gap-2">

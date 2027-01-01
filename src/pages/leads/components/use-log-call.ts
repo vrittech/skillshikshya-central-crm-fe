@@ -27,7 +27,7 @@ export interface CallDraft {
   action: number | null;
   /** The lead status picked as the outcome (its id), or empty. */
   outcome: string;
-  /** As typed: "5" is 5 min, "1.5" or "1:5" is 1 min 50 sec (lib/call-time.ts). */
+  /** As typed, e.g. "4:19" (lib/call-time.ts). */
   duration: string;
   recording: CallRecording;
   /** When the call was made; empty means now. */
@@ -66,24 +66,25 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   const { user } = useAuth();
   const qc = useQueryClient();
   const message = useRef<string | undefined>(undefined);
-  const addCall = useAddCall(lead?.apiId, () => message.current ?? "Call logged");
+  const addCall = useAddCall(lead?.apiId, () => message.current ?? "Call logged", { showBalance: true });
   const uploadRecording = useUploadCallRecording(lead?.apiId);
 
   /** `onError` gets the error too (the hook toasts it), e.g. to show a field's message. */
   async function log(call: CallDraft, onError?: (error: unknown) => void): Promise<boolean> {
     if (lead?.apiId == null) return false;
-    const seconds = parseCallTime(call.duration);
-    if (seconds == null) return false;
+    const duration = call.duration.trim();
+    if (parseCallTime(duration) == null) return false;
     message.current = call.savedMessage;
     let saved;
     try {
       saved = await addCall.mutateAsync({
         call_timestamp: call.callDate ? followUpIso(call.callDate, call.callTime || "12:00") : new Date().toISOString(),
-        caller: user?.id ?? null,
+        caller: user?.name || user?.email || null,
         direction: call.direction,
         action: call.action,
         status: call.outcome ? Number(call.outcome) : null,
-        duration_seconds: seconds,
+        // Sent as typed: the server reads it and charges the minutes.
+        ...(duration && { duration_input: duration }),
         notes: call.notes.trim() || null,
         next_followup_at: call.nextDate ? followUpIso(call.nextDate, call.nextTime) : null,
         next_action: call.nextAction.trim() || null,
