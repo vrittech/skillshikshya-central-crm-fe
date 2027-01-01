@@ -44,6 +44,7 @@ import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { useUsers } from "@/hooks/use-users";
 import { OutcomeBadge } from "@/pages/leads/components/lead-badges";
 import { CallRecordingPlayer } from "@/pages/leads/components/voice-notes";
+import { CallDetailSheet } from "./call-detail-sheet";
 import { apiErrorMessage } from "@/lib/api";
 import {
   NEPAL_OFFSET,
@@ -152,12 +153,22 @@ function SortButton({
   );
 }
 
-function CallRow({ call }: { call: ApiCall }) {
+function CallRow({ call, onOpen }: { call: ApiCall; onOpen: (call: ApiCall) => void }) {
   const outbound = call.direction === "outbound";
   const whatsapp = call.direction === "whatsapp";
   const DirectionIcon = whatsapp ? MessageCircle : outbound ? PhoneOutgoing : PhoneIncoming;
   return (
-    <TableRow>
+    <TableRow
+      className="cursor-pointer"
+      onClick={() => onOpen(call)}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onOpen(call);
+        }
+      }}
+    >
       <TableCell className="pl-6 whitespace-nowrap">{formatDateTime(call.call_timestamp)}</TableCell>
       <TableCell className="whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5">
@@ -168,7 +179,11 @@ function CallRow({ call }: { call: ApiCall }) {
         </span>
       </TableCell>
       <TableCell>
-        <Link to={`/leads/${call.lead}`} className="font-semibold hover:underline">
+        <Link
+          to={`/leads/${call.lead}`}
+          className="font-semibold hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
           {call.lead_name || "—"}
         </Link>
         <p className="text-muted-foreground font-mono text-xs">
@@ -185,7 +200,7 @@ function CallRow({ call }: { call: ApiCall }) {
       <TableCell>
         {call.outcome ? <OutcomeBadge outcome={call.outcome} /> : "—"}
       </TableCell>
-      <TableCell className="pr-6 whitespace-nowrap">
+      <TableCell className="pr-6 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
         {call.recording_url ? (
           <a
             href={call.recording_url}
@@ -265,6 +280,7 @@ export default function CallsPage() {
   const [adding, setAdding] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
+  const [selectedCall, setSelectedCall] = useState<ApiCall | null>(null);
 
   const [params, setParams] = useSearchParams();
 
@@ -434,6 +450,7 @@ export default function CallsPage() {
       </div>
 
       <LogCallDialog open={adding} onClose={() => setAdding(false)} pickLead />
+      <CallDetailSheet call={selectedCall} onClose={() => setSelectedCall(null)} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
@@ -660,7 +677,7 @@ export default function CallsPage() {
                 </TableRow>
               )}
               {!list.isError &&
-                rows.map((c) => <CallRow key={c.id} call={c} />)}
+                rows.map((c) => <CallRow key={c.id} call={c} onOpen={setSelectedCall} />)}
             </TableBody>
           </Table>
         </div>
