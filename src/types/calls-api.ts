@@ -11,6 +11,8 @@ export interface ApiCall {
   caller: string;
   phone_number: string;
   duration_seconds: number;
+  /** Read-only MM:SS string from the backend. */
+  duration_formatted?: string;
   outcome: string | null;
   notes: string | null;
   recording_url: string | null;
@@ -28,22 +30,50 @@ export interface CallsFilters {
   outcome?: string;
   /** Who logged the call (user id). */
   created_by?: number;
-  /** Whole days, YYYY-MM-DD. */
+  /** Staff branch filter. */
+  branch_id?: number;
+  /** Whole days in Nepal time, YYYY-MM-DD. */
   date_from?: string;
   date_to?: string;
+  /** ISO date/time with offset, sent as the start/end of a Nepal day. */
+  call_timestamp__gte?: string;
+  call_timestamp__lte?: string;
 }
 
 export interface CallsParams extends CallsFilters {
   page?: number;
   page_size?: number;
+  ordering?: string;
+}
+
+export interface CallBranch {
+  id: number;
+  name: string;
 }
 
 /** GET /api/calls/summary/ — totals for the same filters. */
-export interface CallsSummary {
+export interface CallsSummaryDay {
+  date: string | null;
   calls: number;
-  leads: number;
-  talk_seconds: number;
-  average_seconds: number;
+  seconds: number;
+}
+
+export interface CallsSummaryUser {
+  user_id: number | null;
+  name: string;
+  calls: number;
+  seconds: number;
+}
+
+export interface CallsSummary {
+  total_calls: number;
   inbound: number;
   outbound: number;
+  total_seconds: number;
+  total_formatted: string;
+  avg_seconds: number;
+  connected_calls: number;
+  connect_rate: number;
+  by_day: CallsSummaryDay[];
+  by_user: CallsSummaryUser[];
 }

@@ -19,3 +19,15 @@ export function useCallsSummary(params: CallsFilters, enabled = true) {
     placeholderData: keepPreviousData,
   });
 }
+
+/** Alias requested by the Calls page spec. */
+export const useCallSummary = useCallsSummary;
+
+/** Active branches for the staff branch filter (empty for non-staff). */
+export function useCallBranches() {
+  return useQuery({
+    queryKey: ["calls", "branches"],
+    queryFn: () => callsService.branches(),
+    staleTime: 5 * 60_000,
+  });
+}
