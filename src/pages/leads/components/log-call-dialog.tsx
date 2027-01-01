@@ -18,6 +18,7 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useApiLead } from "@/hooks/use-leads";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
+import { apiErrorMessage } from "@/lib/api";
 import { parseCallTime } from "@/lib/call-time";
 import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
 import { sameNumber } from "@/lib/phone";
@@ -144,6 +145,7 @@ function LogCallForm({
   const [call, setCall] = useState<CallDraft>(() =>
     pickLead ? { ...EMPTY_CALL, callDate: now.date, callTime: now.time } : EMPTY_CALL,
   );
+  const [durationError, setDurationError] = useState("");
   const [recording, setRecording] = useState(false);
   const [pickedLead, setPickedLead] = useState("");
   const [leadSearch, setLeadSearch] = useState("");
@@ -237,7 +239,13 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    setDurationError("");
+    const saved = await logCall.log(draft, (error) => {
+      setNextBatchErrors(nextBatchErrorsOf(error));
+      const message = apiErrorMessage(error);
+      if (/insufficient call minutes|duration/i.test(message)) setDurationError(message);
+    });
+    if (!saved) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -261,7 +269,7 @@ function LogCallForm({
         variant="brand"
         onClick={() => void submit()}
         disabled={
-          saving || recording || target?.apiId == null || (pickLead && !call.callDate) || parseCallTime(call.duration) == null
+          saving || recording || target?.apiId == null || (pickLead && !call.callDate) || parseCallTime(call.duration, "seconds") == null
         }
       >
         {pickLead ? "Add call" : "Log call"}
@@ -378,7 +386,16 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField
+            id="log-call-duration"
+            bareUnit="seconds"
+            value={call.duration}
+            error={durationError}
+            onChange={(value) => {
+              setDurationError("");
+              set("duration", value);
+            }}
+          />
         </div>
 
         <div className="grid content-start gap-4">

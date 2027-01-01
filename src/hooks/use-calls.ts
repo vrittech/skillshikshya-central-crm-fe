@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { callsService } from "@/services/calls.service";
 import type { CallsFilters, CallsParams } from "@/types/calls-api";
 
@@ -18,4 +18,23 @@ export function useCallsSummary(params: CallsFilters, enabled = true) {
     enabled,
     placeholderData: keepPreviousData,
   });
+}
+
+export function useCallLoggers() {
+  return useQuery({
+    queryKey: ["calls", "loggers"],
+    queryFn: callsService.loggers,
+  });
+}
+
+export function useCallBranches(enabled: boolean) {
+  return useQuery({
+    queryKey: ["calls", "branches"],
+    queryFn: callsService.branches,
+    enabled,
+  });
+}
+
+export function useExportCalls() {
+  return useMutation({ mutationFn: callsService.exportCsv });
 }

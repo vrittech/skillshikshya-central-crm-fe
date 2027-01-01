@@ -38,36 +38,48 @@ export function DurationField({
   onChange,
   label = "Duration",
   id,
+  bareUnit = "minutes",
+  error,
 }: {
   value: string;
   onChange: (minutes: string) => void;
   label?: string;
   id?: string;
+  bareUnit?: "minutes" | "seconds";
+  error?: string;
 }) {
-  const seconds = parseCallTime(value);
+  const seconds = parseCallTime(value, bareUnit);
+  const logCall = bareUnit === "seconds";
+  const invalidHint = logCall ? "Enter a valid duration, e.g. 4:19" : "Enter minutes, e.g. 5 or 1:30";
+  const fieldError = error || (seconds == null ? invalidHint : "");
+  const preview = seconds === 0 && logCall ? "0 sec" : formatDuration(seconds ?? undefined);
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        inputMode="decimal"
+        inputMode={logCall ? "text" : "decimal"}
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder={logCall ? "MM:SS, e.g. 4:19" : "e.g. 5 or 1:30"}
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={Boolean(fieldError)}
+        aria-describedby={id ? id + "-help" : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
-      {value.trim() && (
-        <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
+      {(fieldError || value.trim() || logCall) && (
+        <p id={id ? id + "-help" : undefined} className={cn("-mt-1 text-xs", fieldError ? "text-destructive" : "text-muted-foreground")}>
+          {fieldError || (value.trim() ? (logCall ? "= " + preview : preview) : "MM:SS, e.g. 4:19")}
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {DURATION_CHIPS.map((c) => (
-          <Chip key={c.label} active={value === c.minutes} onClick={() => onChange(value === c.minutes ? "" : c.minutes)}>
-            {c.label}
-          </Chip>
-        ))}
+        {DURATION_CHIPS.map((chip) => {
+          const duration = logCall && !chip.minutes.includes(":") ? chip.minutes + ":00" : chip.minutes;
+          return (
+            <Chip key={chip.label} active={value === duration} onClick={() => onChange(value === duration ? "" : duration)}>
+              {chip.label}
+            </Chip>
+          );
+        })}
       </div>
     </div>
   );

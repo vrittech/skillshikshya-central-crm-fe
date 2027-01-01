@@ -66,13 +66,13 @@ export function useLogCall(lead: { apiId?: number; primaryPhone?: string | null 
   const { user } = useAuth();
   const qc = useQueryClient();
   const message = useRef<string | undefined>(undefined);
-  const addCall = useAddCall(lead?.apiId, () => message.current ?? "Call logged");
+  const addCall = useAddCall(lead?.apiId, () => message.current ?? "Call logged", true);
   const uploadRecording = useUploadCallRecording(lead?.apiId);
 
   /** `onError` gets the error too (the hook toasts it), e.g. to show a field's message. */
   async function log(call: CallDraft, onError?: (error: unknown) => void): Promise<boolean> {
     if (lead?.apiId == null) return false;
-    const seconds = parseCallTime(call.duration);
+    const seconds = parseCallTime(call.duration, "seconds");
     if (seconds == null) return false;
     message.current = call.savedMessage;
     let saved;

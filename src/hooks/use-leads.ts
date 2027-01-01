@@ -8,6 +8,8 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
+import { minutesText } from "@/lib/call-minutes";
+import { callMinutesService } from "@/services/call-minutes.service";
 import { celebrate } from "@/lib/celebrate";
 import { isJoinType } from "@/lib/join-type";
 import { isOrigin } from "@/lib/lead-origin";
@@ -419,12 +421,29 @@ export function useAssignLead() {
 export function useAddCall(
   leadId?: number,
   done: string | ((payload: Partial<ApiLeadCall>) => string) = "Call logged",
+  showBalance = false,
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: async (_data, payload) => {
+      const title = typeof done === "function" ? done(payload) : done;
+      if (showBalance) {
+        await qc.invalidateQueries({ queryKey: ["call-minutes", "me"], refetchType: "none" });
+        void qc.invalidateQueries({ queryKey: ["call-minutes", "balances"] });
+        void qc.invalidateQueries({ queryKey: ["call-minutes", "history"] });
+        const balance = await qc.fetchQuery({
+          queryKey: ["call-minutes", "me"],
+          queryFn: callMinutesService.myBalance,
+        }).catch(() => undefined);
+        toast.success(title, {
+          description: balance
+            ? "Remaining balance: " + minutesText(balance.balance_seconds)
+            : "Could not load the remaining balance.",
+        });
+      } else {
+        toast.success(title);
+      }
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
