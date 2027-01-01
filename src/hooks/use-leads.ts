@@ -39,6 +39,7 @@ import type {
   ApiLeadDocument,
   ApiLeadPayload,
   ApiPayment,
+  ApiPaymentChangePayload,
   ApiPaymentPayload,
   ApiSeatAction,
   ApiSeatActionBody,
@@ -971,6 +972,33 @@ export function useAddPayment(leadId?: number, enrollmentId?: number) {
       void qc.invalidateQueries({ queryKey: ["invoices"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not record payment")),
+  });
+}
+
+/** Ask for a payment to be corrected; someone else approves or rejects it. */
+export function useRequestPaymentChange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      leadId,
+      enrollmentId,
+      id,
+      payload,
+    }: {
+      leadId: number;
+      enrollmentId: number;
+      id: number;
+      payload: ApiPaymentChangePayload;
+    }) => leadsService.requestPaymentChange(leadId, enrollmentId, id, payload),
+    onSuccess: () => {
+      toast.success("Correction requested", {
+        description: "Someone with the approve right will check it.",
+      });
+      void qc.invalidateQueries({ queryKey: ["lead"] });
+      void qc.invalidateQueries({ queryKey: ["enrollments"] });
+      void qc.invalidateQueries({ queryKey: ["payments"] });
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not request the correction")),
   });
 }
 

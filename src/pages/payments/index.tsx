@@ -20,6 +20,7 @@ import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
+import { CorrectionWaitingBadge } from "@/pages/leads/components/payment-fields";
 import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import type { ApiPaymentStatus } from "@/types/leads-api";
 
@@ -175,12 +176,15 @@ export default function PaymentsPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">{p.reference || "—"}</TableCell>
                   <TableCell>
-                    <Badge
-                      variant="secondary"
-                      className={cn("capitalize", STATUS_TONE[p.status] ?? "bg-muted text-muted-foreground")}
-                    >
-                      {p.status}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="secondary"
+                        className={cn("capitalize", STATUS_TONE[p.status] ?? "bg-muted text-muted-foreground")}
+                      >
+                        {p.status}
+                      </Badge>
+                      {p.pendingChange != null && <CorrectionWaitingBadge />}
+                    </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{p.receivedBy || "—"}</TableCell>
                   <TableCell className="text-muted-foreground whitespace-nowrap">
@@ -196,9 +200,13 @@ export default function PaymentsPage() {
                             paymentId={Number(p.id)}
                             status={p.status}
                             amount={p.amount}
+                            paymentDate={p.paidAt}
+                            reference={p.reference ?? null}
+                            notes={p.notes ?? null}
                             receiptNumber={p.receiptNumber}
                             accountId={p.accountId}
                             accountName={p.method}
+                            pendingChange={p.pendingChange}
                           />
                         </div>
                       )}

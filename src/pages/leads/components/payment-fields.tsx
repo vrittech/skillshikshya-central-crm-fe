@@ -6,6 +6,15 @@ import { rememberAccount } from "@/lib/last-account";
 
 export { PillButton };
 
+/** A payment with a correction request waiting to be approved or rejected. */
+export function CorrectionWaitingBadge() {
+  return (
+    <span className="inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-amber-800 dark:text-amber-300">
+      Correction waiting
+    </span>
+  );
+}
+
 /** Where the money went, as one row of chips: the active accounts from Settings. */
 export function AccountChips({
   value,

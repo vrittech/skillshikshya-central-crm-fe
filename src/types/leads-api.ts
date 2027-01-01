@@ -585,6 +585,8 @@ export interface ApiEnrollment {
   agreed_amount: string;
   remarks: string | null;
   total_paid: string;
+  /** Sum of this enrollment's pending payments (not paid yet). */
+  pending_total?: string;
   /** Sums of the money entries (see ApiAdjustment). */
   extra_charges_total?: string;
   discounts_total?: string;
@@ -865,6 +867,8 @@ export interface ApiPayment {
   voided_at?: string | null;
   /** Number of the payment's active receipt; null when it has none (e.g. it was cancelled). */
   receipt_number?: string | null;
+  /** Id of the waiting correction request, or null. */
+  pending_change?: number | null;
   created_at?: string;
 }
 
@@ -905,6 +909,7 @@ export type ApiHistoryAction =
   | "void_payment"
   | "delete_payment"
   | "change_account"
+  | "correct_payment"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -940,6 +945,37 @@ export interface ApiPaymentPayload {
   discount?: string | null;
   /** Required with discount. */
   discount_reason?: string;
+}
+
+/** Body of Request correction: the proposed fields (only changed ones) and why. */
+export interface ApiPaymentChangePayload {
+  amount?: string;
+  payment_date?: string;
+  account?: number;
+  transaction_reference?: string | null;
+  notes?: string | null;
+  reason: string;
+}
+
+/** A payment correction request, as POST .../request-change/ returns it. */
+export interface ApiPaymentChangeRequest {
+  id: number;
+  enrollment: number;
+  payment: number;
+  changes: Partial<
+    Pick<ApiPaymentChangePayload, "amount" | "payment_date" | "account" | "transaction_reference" | "notes">
+  >;
+  snapshot: Record<string, unknown>;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "outdated";
+  status_display: string;
+  requested_by: number;
+  requested_by_name: string | null;
+  decided_by: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  reject_reason: string | null;
+  created_at: string;
 }
 
 /** Query params for GET /api/leads/{lead}/enrollments/{id}/payments/. */
@@ -1072,10 +1108,12 @@ export interface ApiPaymentListRow {
   account?: number | null;
   account_name?: string;
   transaction_reference: string | null;
+  notes?: string | null;
   status: ApiPaymentStatus;
   received_by?: number | null;
   received_by_name?: string;
   receipt_number?: string | null;
+  pending_change?: number | null;
 }
 
 /* ---------------------------------------------------------------- students */

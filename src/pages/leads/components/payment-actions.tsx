@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, Check, FileText, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Ban, Check, FileText, PencilLine, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { HardDeleteDialog } from "@/components/hard-delete-dialog";
 import { ReasonDialog } from "@/components/reason-dialog";
@@ -8,12 +8,14 @@ import { useAuth } from "@/context/auth";
 import { useChangePaymentAccount, useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
 import { formatNPR } from "@/lib/leads-format";
 import { AccountChips } from "./payment-fields";
+import { PaymentCorrectionDialog } from "./payment-correction-dialog";
 
 /**
- * Row buttons for one payment: Confirm (pending -> successful), Change account
- * and Void (both need a reason), Delete (for good, with a reason) and Create receipt (a successful payment whose
- * receipt was cancelled). The amount is never edited: a wrong one is voided and
- * the right one recorded again.
+ * Row buttons for one payment: Confirm (pending -> successful), Request
+ * correction (someone else approves), Change account and Void (both need a
+ * reason), Delete (for good, with a reason) and Create receipt (a successful
+ * payment whose receipt was cancelled). The amount is never edited directly: a
+ * wrong one is corrected through approval or voided and recorded again.
  */
 export function PaymentActions({
   leadId,
@@ -21,24 +23,40 @@ export function PaymentActions({
   paymentId,
   status,
   amount,
+  paymentDate,
+  reference,
+  notes,
   receiptNumber,
   accountId,
   accountName,
+  pendingChange,
+  remainingAmount,
+  pendingTotal,
 }: {
   leadId: number;
   enrollmentId: number;
   paymentId: number;
   status: string;
   amount: number;
+  paymentDate: string;
+  reference?: string | null;
+  notes?: string | null;
   /** null: no active receipt. Left out: not known, so the button stays hidden. */
   receiptNumber?: string | null;
   accountId?: number | null;
   accountName?: string;
+  /** Waiting correction request id, or null. */
+  pendingChange?: number | null;
+  /** Enrollment money, when the row already has it (the lead page does). */
+  remainingAmount?: number | null;
+  pendingTotal?: number | null;
 }) {
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [correctOpen, setCorrectOpen] = useState(false);
   const { hasPerm } = useAuth();
   const canDelete = hasPerm("lead.delete_payment");
+  const canCorrect = (status === "pending" || status === "successful") && hasPerm("lead.change_payment");
   const del = useDeletePayment();
   const [accountOpen, setAccountOpen] = useState(false);
   const [newAccount, setNewAccount] = useState<number | null>(null);
@@ -72,6 +90,19 @@ export function PaymentActions({
           onClick={() => mutation.mutate({ ...ids, action: "receipt" })}
         >
           <FileText />
+        </Button>
+      )}
+      {canCorrect && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground size-8"
+          title={pendingChange != null ? "Correction already waiting" : "Request correction"}
+          aria-label="Request correction"
+          disabled={pendingChange != null}
+          onClick={() => setCorrectOpen(true)}
+        >
+          <PencilLine />
         </Button>
       )}
       <Button
@@ -128,6 +159,23 @@ export function PaymentActions({
           confirmLabel="Delete payment"
           pending={del.isPending}
           onConfirm={(reason) => del.mutate({ ...ids, reason }, { onSuccess: () => setDeleteOpen(false) })}
+        />
+      )}
+      {canCorrect && (
+        <PaymentCorrectionDialog
+          open={correctOpen}
+          onClose={() => setCorrectOpen(false)}
+          leadId={leadId}
+          enrollmentId={enrollmentId}
+          paymentId={paymentId}
+          amount={amount}
+          paymentDate={paymentDate}
+          accountId={accountId}
+          accountName={accountName}
+          reference={reference}
+          notes={notes}
+          remainingAmount={remainingAmount}
+          pendingTotal={pendingTotal}
         />
       )}
       <ReasonDialog

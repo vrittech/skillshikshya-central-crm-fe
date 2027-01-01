@@ -17,8 +17,11 @@ export interface PaymentRow {
   reference?: string;
   status: string;
   receivedBy?: string;
+  notes?: string | null;
   /** Active receipt number; null when the payment has none. */
   receiptNumber?: string | null;
+  /** Id of the waiting correction request, or null. */
+  pendingChange?: number | null;
 }
 
 export interface PaymentListParams {
@@ -63,7 +66,9 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     reference: p.transaction_reference ?? undefined,
     status: p.status,
     receivedBy: p.received_by_name,
+    notes: p.notes,
     receiptNumber: p.receipt_number,
+    pendingChange: p.pending_change,
   }));
   const count = query.data?.count ?? 0;
   const successfulTotal = Number(summary.data?.successful_total ?? 0);

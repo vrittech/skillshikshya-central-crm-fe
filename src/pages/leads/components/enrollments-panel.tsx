@@ -91,6 +91,7 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
+import { CorrectionWaitingBadge } from "./payment-fields";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
 
@@ -310,7 +311,8 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
             <VoidNote payment={p} />
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
+            {p.pending_change != null && <CorrectionWaitingBadge />}
             <PaymentPill status={p.status} />
             {can("payment.manage") && leadId != null && (
               <PaymentActions
@@ -319,9 +321,15 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
                 paymentId={p.id}
                 status={p.status}
                 amount={Number(p.amount)}
+                paymentDate={p.payment_date}
+                reference={p.transaction_reference}
+                notes={p.notes}
                 receiptNumber={p.receipt_number}
                 accountId={p.account}
                 accountName={p.account_name}
+                pendingChange={p.pending_change}
+                remainingAmount={Number(enrollment.remaining_amount)}
+                pendingTotal={Number(enrollment.pending_total ?? 0)}
               />
             )}
           </div>
@@ -1280,7 +1288,8 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
               </p>
               <VoidNote payment={p} />
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
+              {p.pending_change != null && <CorrectionWaitingBadge />}
               <PaymentPill status={p.status} />
               {can("payment.manage") && e && leadId != null && (
                 <PaymentActions
@@ -1289,9 +1298,15 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                   paymentId={p.id}
                   status={p.status}
                   amount={Number(p.amount)}
+                  paymentDate={p.payment_date}
+                  reference={p.transaction_reference}
+                  notes={p.notes}
                   receiptNumber={p.receipt_number}
                   accountId={p.account}
                   accountName={p.account_name}
+                  pendingChange={p.pending_change}
+                  remainingAmount={Number(e.remaining_amount)}
+                  pendingTotal={Number(e.pending_total ?? 0)}
                 />
               )}
             </div>

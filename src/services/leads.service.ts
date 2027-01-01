@@ -21,6 +21,8 @@ import type {
   ApiLeadDocument,
   ApiLeadPayload,
   ApiPayment,
+  ApiPaymentChangePayload,
+  ApiPaymentChangeRequest,
   ApiPaymentPayload,
   ApiSeatAction,
   ApiSeatActionBody,
@@ -473,6 +475,19 @@ export const leadsService = {
     const { data } = await api.post<ApiPayment>(
       `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/confirm/`,
       {},
+    );
+    return data;
+  },
+  /** Ask for a payment to be corrected. Someone else with the approve right decides. */
+  async requestPaymentChange(
+    leadId: number,
+    enrollmentId: number,
+    id: number,
+    payload: ApiPaymentChangePayload,
+  ) {
+    const { data } = await api.post<ApiPaymentChangeRequest>(
+      `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/request-change/`,
+      payload,
     );
     return data;
   },

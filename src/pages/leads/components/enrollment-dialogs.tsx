@@ -29,25 +29,21 @@ import { useAddPayment, useLeadEnrollments, useUpdateEnrollment } from "@/hooks/
 import type { ApiEnrollment, ApiEnrollmentPayload, ApiPaymentPayload } from "@/types/leads-api";
 import { formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
 import { fieldErrorsOf } from "@/lib/api";
+import {
+  availableHint,
+  availableToTake,
+  paymentAmountError,
+  roundMoney,
+} from "@/lib/payment-amounts";
 import { batchOption, localToday, takesNoOne } from "@/lib/seats";
 import { EnrollDialog } from "./enroll-dialog";
 import { lastAccount } from "@/lib/last-account";
 import { AccountChips, PillButton } from "./payment-fields";
 
-const round = (n: number) => Math.round(n * 100) / 100;
-
 /** A short error under a field. */
 function FieldError({ children }: { children?: string | null }) {
   if (!children) return null;
   return <p className="text-destructive text-xs">{children}</p>;
-}
-
-/** Why a payment amount can't be taken, checked against what is left to pay. */
-function paymentAmountError(amount: string | undefined, left: number | null) {
-  if (left == null) return null;
-  if (left <= 0) return "Nothing left to pay";
-  if (Number(amount) > left) return `More than left to pay (${formatNPR(left)})`;
-  return null;
 }
 
 /**
@@ -97,7 +93,7 @@ function EditEnrollmentForm({
   const [shift, setShift] = useState(enrollment.shift != null ? String(enrollment.shift) : "");
   const [date, setDate] = useState(enrollment.enrollment_date ?? localToday());
   const [remarks, setRemarks] = useState(enrollment.remarks ?? "");
-  const savedDiscount = round(Number(enrollment.listed_fee) - Number(enrollment.agreed_amount));
+  const savedDiscount = roundMoney(Number(enrollment.listed_fee) - Number(enrollment.agreed_amount));
   const [discount, setDiscount] = useState(savedDiscount ? String(savedDiscount) : "");
 
   const coursesQ = useCourses(1, 100, "");
@@ -130,7 +126,7 @@ function EditEnrollmentForm({
       : discountN > listed
         ? `More than the listed fee (${formatNPR(listed)})`
         : null;
-  const total = priceLocked ? Number(enrollment.agreed_amount) : Math.max(round(listed - discountN), 0);
+  const total = priceLocked ? Number(enrollment.agreed_amount) : Math.max(roundMoney(listed - discountN), 0);
 
   const update = useUpdateEnrollment(leadId);
 
@@ -344,7 +340,8 @@ function PaymentForm({
   // Money comes in on an enrollment that is still open.
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
-  const left = target ? Number(target.remaining_amount) : null;
+  const pendingTotal = target ? Number(target.pending_total ?? 0) : 0;
+  const left = target ? availableToTake(Number(target.remaining_amount), pendingTotal) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -361,7 +358,7 @@ function PaymentForm({
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
   // What can be paid now: what is left, less the discount given with it.
-  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  const leftAfter = left != null && hasDiscount ? roundMoney(left - discountNum) : left;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
@@ -488,26 +485,36 @@ function PaymentForm({
                   </PillButton>
                 )}
               </div>
-              <Input
-                id="payment-amount"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                value={amount}
-                onChange={(e) => {
-                  setAmount(e.target.value);
-                  setServerErrors((p) => ({ ...p, amount: "" }));
-                }}
-              />
-              {amountError || serverErrors.amount ? (
-                <FieldError>{amountError || serverErrors.amount}</FieldError>
+              {left != null && left <= 0 ? (
+                <p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-sm">
+                  {pendingTotal > 0
+                    ? `Nothing left to pay — ${formatNPR(pendingTotal)} is pending.`
+                    : "Nothing left to pay."}
+                </p>
               ) : (
-                left != null && (
-                  <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
-                  </p>
-                )
+                <>
+                  <Input
+                    id="payment-amount"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={amount}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setServerErrors((p) => ({ ...p, amount: "" }));
+                    }}
+                  />
+                  {amountError || serverErrors.amount ? (
+                    <FieldError>{amountError || serverErrors.amount}</FieldError>
+                  ) : (
+                    leftAfter != null && (
+                      <p className="text-muted-foreground text-xs">
+                        {availableHint(Math.max(leftAfter, 0), pendingTotal)}
+                        {hasDiscount && leftAfter !== left && " after discount"}
+                      </p>
+                    )
+                  )}
+                </>
               )}
             </div>
             <div className="grid gap-2">
