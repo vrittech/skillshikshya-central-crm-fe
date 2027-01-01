@@ -284,6 +284,11 @@ export interface ApiLeadCall {
   caller_name?: string;
   phone_number: string | null;
   duration_seconds: number | null;
+  /** Write-only flexible duration text (backend parses it into duration_seconds). */
+  duration_input?: string;
+  /** Present in the POST response after a deduction. */
+  seconds_used?: number;
+  remaining_seconds?: number;
   /** The status picked as the outcome, by name (older calls: a code like no_answer). */
   outcome: string | null;
   /** Write only: the lead status picked as the outcome; it becomes the lead's status. */

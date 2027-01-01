@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
+import { minutesText } from "@/lib/call-minutes";
 import { celebrate } from "@/lib/celebrate";
 import { isJoinType } from "@/lib/join-type";
 import { isOrigin } from "@/lib/lead-origin";
@@ -418,16 +419,21 @@ export function useAssignLead() {
 
 export function useAddCall(
   leadId?: number,
-  done: string | ((payload: Partial<ApiLeadCall>) => string) = "Call logged",
+  done: string | ((payload: Partial<ApiLeadCall>, response: ApiLeadCall) => string) = "Call logged",
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: (data, payload) => {
+      const msg = typeof done === "function" ? done(payload, data) : done;
+      const remaining = (data as unknown as { remaining_seconds?: number }).remaining_seconds;
+      toast.success(msg, {
+        description: typeof remaining === "number" ? `Remaining balance: ${minutesText(remaining)}` : undefined,
+      });
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
       // A next follow-up on the call becomes a follow-up.
       void qc.invalidateQueries({ queryKey: ["followups"] });
     },
