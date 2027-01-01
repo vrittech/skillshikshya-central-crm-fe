@@ -42,11 +42,24 @@ function FieldError({ children }: { children?: string | null }) {
   return <p className="text-destructive text-xs">{children}</p>;
 }
 
-/** Why a payment amount can't be taken, checked against what is left to pay. */
-function paymentAmountError(amount: string | undefined, left: number | null) {
-  if (left == null) return null;
-  if (left <= 0) return "Nothing left to pay";
-  if (Number(amount) > left) return `More than left to pay (${formatNPR(left)})`;
+/** Why the enrollment takes no payments at all, or null (the server's payment_refusal). */
+function noPaymentsReason(e: ApiEnrollment) {
+  if (e.is_repeat) return "This is a repeat seat: it takes no payments.";
+  if (e.join_type === "otj") return "The partner pays for this student.";
+  return null;
+}
+
+/**
+ * Why a payment amount can't be taken, or null. `canTake` is what is left to
+ * pay, less pending payments and the discount given now: the server's rule.
+ */
+function paymentAmountError(amount: string, canTake: number, pending: number, hasDiscount: boolean) {
+  if (canTake <= 0) {
+    if (hasDiscount) return "Nothing left to pay after the discount. Use Add discount on the enrollment instead.";
+    return pending > 0 ? `Nothing can be taken now: ${formatNPR(pending)} is pending` : "Nothing left to pay";
+  }
+  if (Number(amount) > canTake) return `More than can be taken now (${formatNPR(canTake)})`;
+  if (/\.\d{3,}/.test(amount)) return "Use at most 2 decimals";
   return null;
 }
 
@@ -345,6 +358,8 @@ function PaymentForm({
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
   const left = target ? Number(target.remaining_amount) : null;
+  const pending = Number(target?.pending_total ?? 0);
+  const blocked = target ? noPaymentsReason(target) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -360,8 +375,9 @@ function PaymentForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
-  // What can be paid now: what is left, less the discount given with it.
-  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  const canTake = left != null ? round(left - pending - discountNum) : null;
+  // Nothing typed here could be saved, whatever the discount.
+  const closed = blocked != null || (left != null && round(left - pending) <= 0);
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
@@ -369,13 +385,8 @@ function PaymentForm({
         ? `More than left to pay (${formatNPR(left)})`
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
-  const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
-      ? hasDiscount
-        ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
-      : null;
+  const amountError =
+    blocked ?? (canTake != null ? paymentAmountError(amount, canTake, pending, hasDiscount) : null);
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
 
@@ -482,8 +493,8 @@ function PaymentForm({
                 <Label htmlFor="payment-amount" required>
                   Amount
                 </Label>
-                {leftAfter != null && leftAfter > 0 && (
-                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(leftAfter))}>
+                {!closed && canTake != null && canTake > 0 && (
+                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(canTake))}>
                     Full
                   </PillButton>
                 )}
@@ -494,6 +505,7 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={closed}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
@@ -504,8 +516,10 @@ function PaymentForm({
               ) : (
                 left != null && (
                   <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                    {pending > 0
+                      ? `${formatNPR(round(left - pending))} can be taken now (${formatNPR(pending)} pending)`
+                      : `Left to pay ${formatNPR(left)}`}
+                    {hasDiscount && canTake != null && <> → after discount {formatNPR(canTake)}</>}
                   </p>
                 )
               )}
@@ -606,7 +620,7 @@ function PaymentForm({
             variant="brand"
             onClick={submit}
             disabled={
-              saving || !!amountError || !!discountError || reasonMissing || !effectiveEnrollmentId || account == null
+              saving || !!amountError || !!discountError || reasonMissing || !target || account == null
             }
           >
             Record payment

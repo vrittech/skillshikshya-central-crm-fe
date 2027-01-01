@@ -23,6 +23,7 @@ import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
 import { useNavFlags } from "@/hooks/use-nav-flags";
 import { cn } from "@/lib/utils";
+import { useWaitingCorrections } from "@/hooks/use-payment-changes";
 import { useTaskBadge } from "@/hooks/use-tasks";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 
@@ -158,9 +159,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "corrections" && collapsed && <CorrectionsBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "corrections" && !collapsed && <CorrectionsBadge />}
     </NavLink>
   );
 }
@@ -241,14 +244,41 @@ function TaskBadge({ dot = false }: { dot?: boolean }) {
   if (!b) return null;
   const n = b.overdue + b.today + b.new;
   if (n === 0) return null;
-  const tone = b.overdue > 0 ? "bg-red-500 text-white" : "bg-white text-sidebar";
+  return (
+    <CountBadge
+      count={n}
+      dot={dot}
+      tone={b.overdue > 0 ? "bg-red-500 text-white" : undefined}
+      title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+    />
+  );
+}
+
+/** Payment corrections waiting for approval. */
+function CorrectionsBadge({ dot = false }: { dot?: boolean }) {
+  const count = useWaitingCorrections();
+  return count > 0 ? <CountBadge count={count} dot={dot} title={`${count} waiting for approval`} /> : null;
+}
+
+/** The count beside a link, or a dot on its icon when the sidebar is collapsed. */
+function CountBadge({
+  count,
+  dot,
+  title,
+  tone = "bg-white text-sidebar",
+}: {
+  count: number;
+  dot: boolean;
+  title: string;
+  tone?: string;
+}) {
   if (dot) return <span className={cn("absolute -top-1 -right-1 size-2 rounded-full", tone)} aria-hidden />;
   return (
     <span
       className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
-      title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+      title={title}
     >
-      {n > 99 ? "99+" : n}
+      {count > 99 ? "99+" : count}
     </span>
   );
 }

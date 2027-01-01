@@ -15,7 +15,7 @@ const LISTS: Record<string, string[]> = {
   call: ["calls", "call-minutes", "leads", "reports"],
   followup: ["followups", "leads", "reports"],
   enquiry: ["enquiries", "leads", "reports"],
-  money: ["enrollments", "payments", "invoices", "leads", "students", "student", "course-batches", "batches", "reports"],
+  money: ["enrollments", "payments", "payment-changes", "invoices", "leads", "students", "student", "course-batches", "batches", "reports"],
   teams: ["teams", "student"],
   email: ["emails"],
   student: ["students", "student", "leads", "course-batches", "reports"],

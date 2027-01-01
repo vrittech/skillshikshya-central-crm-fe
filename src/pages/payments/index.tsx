@@ -21,9 +21,9 @@ import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
-import { PaymentEditState } from "@/pages/leads/components/payment-edit";
-import { usePaymentChanges, usePaymentEditRights } from "@/hooks/use-payment-changes";
-import { PaymentChangesTable } from "./payment-changes";
+import { CorrectionBadges } from "@/pages/leads/components/payment-correction";
+import { useCorrectionRights } from "@/hooks/use-payment-changes";
+import { CorrectionList } from "./correction-list";
 import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import type { ApiPaymentStatus } from "@/types/leads-api";
 
@@ -47,17 +47,12 @@ export default function PaymentsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [payOpen, setPayOpen] = useState(false);
-  const editRights = usePaymentEditRights();
-  // The row buttons: Payment: Edit, or the right to ask for an edit.
-  const canEdit = can("payment.manage") || editRights.any;
-  // Tabs: every payment, the edits waiting for my approval, the edits I asked for.
+  const corrections = useCorrectionRights();
+  // The row menu: Payment: Edit, or the right to approve corrections.
+  const canEdit = can("payment.manage") || corrections.any;
+  // Tabs: every payment, and the corrections I asked for.
   const [params, setParams] = useSearchParams();
-  const tabs = [
-    "all",
-    ...(editRights.direct ? ["approve"] : []),
-    ...(editRights.ask ? ["mine"] : []),
-  ];
-  const tab = tabs.includes(params.get("tab") ?? "") ? (params.get("tab") as string) : "all";
+  const tab = corrections.ask && params.get("tab") === "mine" ? "mine" : "all";
   const setTab = (v: string) =>
     setParams(
       (prev) => {
@@ -68,8 +63,6 @@ export default function PaymentsPage() {
       },
       { replace: true },
     );
-  const waitingQ = usePaymentChanges({ status: "pending", page_size: 1 }, editRights.direct);
-  const waiting = waitingQ.data?.count ?? 0;
   // Successful total for the filters across every page, not just this one.
   const { rows, count, successfulTotal, isLoading } = usePayments({
     page,
@@ -88,27 +81,16 @@ export default function PaymentsPage() {
         </p>
       </div>
 
-      {tabs.length > 1 && (
+      {corrections.ask && (
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="all">All payments</TabsTrigger>
-            {editRights.direct && (
-              <TabsTrigger value="approve">
-                Edits to approve
-                {waiting > 0 && (
-                  <Badge variant="brand" className="ml-1 px-1.5 py-0 text-[10px]">
-                    {waiting}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            )}
-            {editRights.ask && <TabsTrigger value="mine">My edit requests</TabsTrigger>}
+            <TabsTrigger value="mine">My corrections</TabsTrigger>
           </TabsList>
         </Tabs>
       )}
 
-      {tab === "approve" && <PaymentChangesTable mode="approve" />}
-      {tab === "mine" && <PaymentChangesTable mode="mine" />}
+      {tab === "mine" && <CorrectionList filter={{ mine: true }} emptyText="You haven't asked for any corrections." />}
 
       {tab === "all" && (
       <>
@@ -234,9 +216,7 @@ export default function PaymentsPage() {
                       </Badge>
                       {/* Its buttons and dialogs don't open the lead. */}
                       <span className="contents" onClick={(e) => e.stopPropagation()}>
-                        <PaymentEditState
-                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount }}
-                        />
+                        <CorrectionBadges payment={p.payment} />
                       </span>
                     </div>
                   </TableCell>
@@ -257,13 +237,7 @@ export default function PaymentsPage() {
                             receiptNumber={p.receiptNumber}
                             accountId={p.accountId}
                             accountName={p.method}
-                            edit={{
-                              payment_date: p.paidAt,
-                              transaction_reference: p.reference ?? null,
-                              payment_method: p.paymentMethod,
-                              pending_change: p.pendingChange,
-                              edit_count: p.editCount,
-                            }}
+                            payment={p.payment}
                           />
                         </div>
                       )}

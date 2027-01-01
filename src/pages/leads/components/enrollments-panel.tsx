@@ -91,8 +91,8 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
-import { PaymentEditState } from "./payment-edit";
-import { usePaymentEditRights } from "@/hooks/use-payment-changes";
+import { CorrectionBadges } from "./payment-correction";
+import { useCorrectionRights } from "@/hooks/use-payment-changes";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
 
@@ -290,7 +290,7 @@ function Fee({ label: l, value, strong }: { label: string; value: string; strong
 
 function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollment: ApiEnrollment }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const corrections = useCorrectionRights();
   const { payments, isLoading } = useEnrollmentPayments(leadId, enrollment.id);
 
   if (isLoading) return <Skeleton className="h-16 w-full rounded-xl" />;
@@ -314,9 +314,9 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             <VoidNote payment={p} />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <PaymentEditState payment={p} />
+            <CorrectionBadges payment={p} />
             <PaymentPill status={p.status} />
-            {(can("payment.manage") || editRights.any) && leadId != null && (
+            {(can("payment.manage") || corrections.any) && leadId != null && (
               <PaymentActions
                 leadId={leadId}
                 enrollmentId={enrollment.id}
@@ -326,7 +326,7 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
                 receiptNumber={p.receipt_number}
                 accountId={p.account}
                 accountName={p.account_name}
-                edit={p}
+                payment={p}
               />
             )}
           </div>
@@ -357,8 +357,8 @@ function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enroll
             </p>
           </div>
           <p className="mt-0.5 text-sm">“{h.reason}”</p>
-          {/* "Payment edited" already spells out the change in its reason. */}
-          {h.action !== "edit_payment" &&
+          {/* These two already spell out the change in their reason. */}
+          {h.action !== "edit_payment" && h.action !== "correct_payment" &&
             (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
             <p
               className={cn(
@@ -1226,7 +1226,7 @@ export function EnrollmentsPanel({
 /** Payments tab (live path) — every payment of the lead across its enrollments. */
 export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const corrections = useCorrectionRights();
   const { rows, isLoading } = useLeadPayments(leadId);
   const { enrollments } = useLeadEnrollments(leadId);
   const [payOpen, setPayOpen] = useState(false);
@@ -1289,9 +1289,9 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
               <VoidNote payment={p} />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <PaymentEditState payment={p} />
+              <CorrectionBadges payment={p} />
               <PaymentPill status={p.status} />
-              {(can("payment.manage") || editRights.any) && e && leadId != null && (
+              {(can("payment.manage") || corrections.any) && e && leadId != null && (
                 <PaymentActions
                   leadId={leadId}
                   enrollmentId={e.id}
@@ -1301,7 +1301,7 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                   receiptNumber={p.receipt_number}
                   accountId={p.account}
                   accountName={p.account_name}
-                  edit={p}
+                  payment={p}
                 />
               )}
             </div>
