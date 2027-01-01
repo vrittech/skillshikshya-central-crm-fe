@@ -8,6 +8,7 @@
  */
 
 import type { EnrollmentMoney, JoinType } from "@/types";
+import type { PaymentChangeState } from "@/types/payment-changes";
 
 /* ------------------------------------------------------------- config lookups */
 
@@ -849,7 +850,7 @@ export interface ApiFirstPayment {
   transaction_reference?: string;
 }
 
-export interface ApiPayment {
+export interface ApiPayment extends PaymentChangeState {
   id: number;
   enrollment?: number;
   amount: string;
@@ -870,82 +871,7 @@ export interface ApiPayment {
   voided_at?: string | null;
   /** Number of the payment's active receipt; null when it has none (e.g. it was cancelled). */
   receipt_number?: string | null;
-  /** The edit waiting for approval on this payment, if any. */
-  pending_change?: ApiPaymentPendingChange | null;
-  /** How many edits were applied to it. */
-  edit_count?: number;
   created_at?: string;
-}
-
-/** The fields of a payment that can be edited. */
-export interface ApiPaymentEditFields {
-  amount?: string;
-  payment_date?: string;
-  account?: number;
-  account_name?: string;
-  transaction_reference?: string | null;
-  notes?: string | null;
-}
-
-/** The edit waiting on a payment (on the payment rows). */
-export interface ApiPaymentPendingChange {
-  id: number;
-  after: ApiPaymentEditFields;
-  /** Ready-made lines, e.g. "Amount: NPR 5,000 → NPR 7,000". */
-  summary: string[];
-  reason: string;
-  requested_by: number | null;
-  requested_by_name: string | null;
-  created_at: string;
-}
-
-/** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
-export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
-
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
-
-/** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
-export interface ApiPaymentChange {
-  id: number;
-  payment: number;
-  enrollment: number;
-  lead: number;
-  lead_name: string;
-  course_name: string | null;
-  payment_amount: string;
-  payment_status: ApiPaymentStatus;
-  before: ApiPaymentEditFields;
-  after: ApiPaymentEditFields;
-  summary: string[];
-  reason: string;
-  status: ApiPaymentChangeStatus;
-  status_display: string;
-  requested_by: number | null;
-  requested_by_name: string | null;
-  decided_by: number | null;
-  decided_by_name: string | null;
-  decided_at: string | null;
-  reject_reason: string;
-  created_at: string;
-  can_decide: boolean;
-  can_cancel: boolean;
-}
-
-/** The reply to an edit: 200 applied, 202 waiting for approval. */
-export interface ApiPaymentEditResult {
-  applied: boolean;
-  change: ApiPaymentChange;
-  payment: ApiPayment;
-}
-
-export interface PaymentChangeListParams {
-  status?: ApiPaymentChangeStatus;
-  lead?: number;
-  enrollment?: number;
-  payment?: number;
-  mine?: boolean;
-  page?: number;
-  page_size?: number;
 }
 
 /** The money entries that can be added by hand. */
@@ -986,6 +912,7 @@ export type ApiHistoryAction =
   | "delete_payment"
   | "change_account"
   | "edit_payment"
+  | "correct_payment"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -1141,7 +1068,7 @@ export interface ApiEnrollmentListRow {
   created_at?: string;
 }
 
-export interface ApiPaymentListRow {
+export interface ApiPaymentListRow extends PaymentChangeState {
   id: number;
   enrollment: number;
   lead: number;
@@ -1157,8 +1084,7 @@ export interface ApiPaymentListRow {
   received_by?: number | null;
   received_by_name?: string;
   receipt_number?: string | null;
-  pending_change?: ApiPaymentPendingChange | null;
-  edit_count?: number;
+  notes: string | null;
 }
 
 /* ---------------------------------------------------------------- students */
