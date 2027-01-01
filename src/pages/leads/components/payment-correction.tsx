@@ -16,12 +16,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRequestPaymentChange } from "@/hooks/use-payment-changes";
 import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
-import { formatDateTime, formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
+import { formatDateTime, formatDateToNepalIso, formatNPR, roundMoney, toNepalIso } from "@/lib/leads-format";
 import type {
   ApiPaymentChangeStatus,
   ApiPaymentCorrectionBody,
   ApiPaymentCorrectionBrief,
+  CorrectionMoney,
 } from "@/types/payment-changes";
+
+export type { CorrectionMoney };
 import type { ApiPaymentMethod } from "@/types/leads-api";
 import { AccountChips } from "./payment-fields";
 
@@ -45,20 +48,16 @@ export interface CorrectablePayment {
   my_rejected_change?: ApiPaymentCorrectionBrief | null;
 }
 
-/** The enrollment's money figures, to check a new amount before Save. */
-export interface CorrectionMoney {
-  remaining_amount: string;
-  pending_total?: string;
-}
-
 const amountText = (v: string | number) => String(Number(v));
 /** The payment's time on the Nepal clock, as the datetime box shows it. */
 const localTime = (iso: string) => (iso ? formatDateToNepalIso(new Date(iso)).slice(0, 16) : "");
 
 /**
- * The same rule as services.payment_refusal(leave_out=this payment): what is
- * left, plus a successful payment's own amount (it counts as paid back), less
- * every other pending payment.
+ * The same rule as services.payment_refusal(leave_out=this payment) and the
+ * refunds check in payment_changes.check_changes: what is left, plus a
+ * successful payment's own amount (it counts as paid back), less every other
+ * pending payment; and the paid total after the change must still cover the
+ * refunds already given.
  */
 function availableFor(p: CorrectablePayment, money: CorrectionMoney, amount: string) {
   if (!(Number(amount) > 0)) return "Amount must be more than 0.";
@@ -66,10 +65,17 @@ function availableFor(p: CorrectablePayment, money: CorrectionMoney, amount: str
   const pending = Number(money.pending_total ?? 0);
   const ownPaid = p.status === "successful" ? Number(p.amount) : 0;
   const ownPending = p.status === "pending" ? Number(p.amount) : 0;
-  const left = Math.round((remaining + ownPaid - (pending - ownPending)) * 100) / 100;
+  const left = roundMoney(remaining + ownPaid - (pending - ownPending));
   if (left <= 0) return "Nothing is left to pay on this enrollment.";
   if (Number(amount) > left) {
     return `This is more than what is left to pay (${formatNPR(left)}). Check the amount.`;
+  }
+  if (p.status === "successful" && money.total_paid != null && money.refunds_total != null) {
+    const refunds = Number(money.refunds_total);
+    const paidAfter = roundMoney(Number(money.total_paid) - Number(p.amount) + Number(amount));
+    if (paidAfter < refunds) {
+      return `The refunds (${formatNPR(refunds)}) would be more than what was paid. Check the amount.`;
+    }
   }
   return null;
 }

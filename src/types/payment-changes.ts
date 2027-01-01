@@ -10,6 +10,14 @@ export interface ApiPaymentEditFields {
   notes?: string | null;
 }
 
+/** The enrollment's money figures, to check a correction's new amount before Save. */
+export interface CorrectionMoney {
+  remaining_amount: string;
+  pending_total?: string;
+  total_paid?: string;
+  refunds_total?: string;
+}
+
 export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "outdated" | "withdrawn";
 
 /** A short view of one correction, shown on a payment row. */

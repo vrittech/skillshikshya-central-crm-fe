@@ -216,9 +216,11 @@ export default function PaymentsPage() {
                             receiptNumber={p.receiptNumber}
                             accountId={p.accountId}
                             accountName={p.method}
+                            money={p.money}
                             edit={{
                               payment_date: p.paidAt,
                               transaction_reference: p.reference ?? null,
+                              notes: p.notes ?? null,
                               payment_method: p.paymentMethod,
                               pending_change: p.pendingChange,
                               pending_change_mine: p.pendingChangeMine,

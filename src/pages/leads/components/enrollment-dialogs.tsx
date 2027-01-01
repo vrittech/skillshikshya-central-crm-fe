@@ -27,14 +27,13 @@ import { useCourseBatches } from "@/hooks/use-batches";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useAddPayment, useLeadEnrollments, useUpdateEnrollment } from "@/hooks/use-leads";
 import type { ApiEnrollment, ApiEnrollmentPayload, ApiPaymentPayload } from "@/types/leads-api";
-import { formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
+import { formatDateToNepalIso, formatNPR, roundMoney, toNepalIso } from "@/lib/leads-format";
 import { fieldErrorsOf } from "@/lib/api";
 import { batchOption, localToday, takesNoOne } from "@/lib/seats";
 import { EnrollDialog } from "./enroll-dialog";
 import { lastAccount } from "@/lib/last-account";
 import { AccountChips, PillButton } from "./payment-fields";
 
-const round = (n: number) => Math.round(n * 100) / 100;
 
 /** A short error under a field. */
 function FieldError({ children }: { children?: string | null }) {
@@ -98,7 +97,7 @@ function EditEnrollmentForm({
   const [shift, setShift] = useState(enrollment.shift != null ? String(enrollment.shift) : "");
   const [date, setDate] = useState(enrollment.enrollment_date ?? localToday());
   const [remarks, setRemarks] = useState(enrollment.remarks ?? "");
-  const savedDiscount = round(Number(enrollment.listed_fee) - Number(enrollment.agreed_amount));
+  const savedDiscount = roundMoney(Number(enrollment.listed_fee) - Number(enrollment.agreed_amount));
   const [discount, setDiscount] = useState(savedDiscount ? String(savedDiscount) : "");
 
   const coursesQ = useCourses(1, 100, "");
@@ -131,7 +130,7 @@ function EditEnrollmentForm({
       : discountN > listed
         ? `More than the listed fee (${formatNPR(listed)})`
         : null;
-  const total = priceLocked ? Number(enrollment.agreed_amount) : Math.max(round(listed - discountN), 0);
+  const total = priceLocked ? Number(enrollment.agreed_amount) : Math.max(roundMoney(listed - discountN), 0);
 
   const update = useUpdateEnrollment(leadId);
 
@@ -364,9 +363,9 @@ function PaymentForm({
   // Payments still pending count as on their way, like the server's payment_refusal.
   const pending = target ? Number(target.pending_total ?? 0) : 0;
   // What can be taken before a discount: what is left, less pending payments.
-  const pendingLimit = left != null ? round(left - pending) : null;
+  const pendingLimit = left != null ? roundMoney(left - pending) : null;
   // A discount is added first, so the payment is checked against what is left after it.
-  const amountLimit = pendingLimit != null && hasDiscount ? round(pendingLimit - discountNum) : pendingLimit;
+  const amountLimit = pendingLimit != null && hasDiscount ? roundMoney(pendingLimit - discountNum) : pendingLimit;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."

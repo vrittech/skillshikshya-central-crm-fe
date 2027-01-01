@@ -3,6 +3,11 @@
 /** Nepal timezone offset */
 export const NEPAL_OFFSET = "+05:45";
 
+/** Round a money amount to paisa, so float sums compare like the server's Decimal. */
+export function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 /** The moment `d` written in Nepal time: "2026-07-22T17:06:49+05:45".
  *  Whatever the browser's own time zone is, so a laptop set to UTC still saves Nepal time.
  */

@@ -882,16 +882,6 @@ export interface ApiPayment {
   created_at?: string;
 }
 
-/** The fields of a payment that can be edited. */
-export interface ApiPaymentEditFields {
-  amount?: string;
-  payment_date?: string;
-  account?: number;
-  account_name?: string;
-  transaction_reference?: string | null;
-  notes?: string | null;
-}
-
 /** The money entries that can be added by hand. */
 export type ApiAdjustmentKind = "extra_charge" | "discount" | "write_off" | "refund";
 
@@ -1099,6 +1089,7 @@ export interface ApiPaymentListRow {
   account?: number | null;
   account_name?: string;
   transaction_reference: string | null;
+  notes?: string | null;
   status: ApiPaymentStatus;
   received_by?: number | null;
   received_by_name?: string;
@@ -1107,6 +1098,11 @@ export interface ApiPaymentListRow {
   pending_change_mine?: boolean;
   latest_correction?: ApiPaymentCorrectionBrief | null;
   my_rejected_change?: ApiPaymentCorrectionBrief | null;
+  /** The enrollment's money figures, for the correction dialog's amount check. */
+  enrollment_remaining?: string;
+  enrollment_pending_total?: string;
+  enrollment_total_paid?: string;
+  enrollment_refunds_total?: string;
 }
 
 /* ---------------------------------------------------------------- students */
