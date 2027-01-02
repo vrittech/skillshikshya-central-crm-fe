@@ -46,7 +46,9 @@ function FieldError({ children }: { children?: string | null }) {
 function paymentAmountError(amount: string | undefined, left: number | null) {
   if (left == null) return null;
   if (left <= 0) return "Nothing left to pay";
-  if (Number(amount) > left) return `More than left to pay (${formatNPR(left)})`;
+  if (Number(amount) > left) {
+    return `This is more than what is left to pay (${formatNPR(left)}). Check the amount.`;
+  }
   return null;
 }
 
@@ -269,10 +271,11 @@ function EditEnrollmentForm({
 }
 
 /**
- * Record a payment. Payments are never edited: a wrong one is voided (with a
- * reason) from its row, and the right one recorded again here. Without a
- * preset enrollment, the lead's enrollments are offered; a lead with none is
- * converted to a student first, which takes the first payment.
+ * Record a payment. Payments are never edited directly: a wrong one is
+ * corrected through a request someone else approves, or voided (with a
+ * reason) and recorded again. Without a preset enrollment, the lead's
+ * enrollments are offered; a lead with none is converted to a student first,
+ * which takes the first payment.
  */
 export function PaymentDialog({
   open,
@@ -345,6 +348,10 @@ function PaymentForm({
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
   const left = target ? Number(target.remaining_amount) : null;
+  // Pending payments already promise part of what is left; the server counts
+  // them too (services.payment_refusal with pending_too=True).
+  const pending = target ? Number(target.pending_total ?? 0) : 0;
+  const availableBase = target ? Math.max(round(Number(target.remaining_amount) - pending), 0) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -360,22 +367,27 @@ function PaymentForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
-  // What can be paid now: what is left, less the discount given with it.
-  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  // The server adds the discount first, then checks the payment against what
+  // is left after pending payments. Same order here so both agree.
+  const leftAfter =
+    availableBase != null && hasDiscount ? round(availableBase - discountNum) : availableBase;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
-      : left != null && hasDiscount && discountNum > left
-        ? `More than left to pay (${formatNPR(left)})`
+      : availableBase != null && hasDiscount && discountNum > availableBase
+        ? `More than left to pay (${formatNPR(availableBase)})`
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
-  const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
+  const amountError =
+    leftAfter != null && leftAfter <= 0
       ? hasDiscount
         ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
-      : null;
+        : pending > 0
+          ? `Nothing left to pay (${formatNPR(pending)} pending).`
+          : "Nothing left to pay"
+      : amount
+        ? paymentAmountError(amount, leftAfter)
+        : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
 
@@ -392,6 +404,14 @@ function PaymentForm({
     }
     if (!(Number(amount) > 0)) {
       toast.error("Enter the amount.");
+      return;
+    }
+    if (amountError) {
+      toast.error(amountError);
+      return;
+    }
+    if (discountError) {
+      toast.error(discountError);
       return;
     }
     if (account == null) {
@@ -494,6 +514,7 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={leftAfter != null && leftAfter <= 0}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
@@ -501,14 +522,24 @@ function PaymentForm({
               />
               {amountError || serverErrors.amount ? (
                 <FieldError>{amountError || serverErrors.amount}</FieldError>
-              ) : (
-                left != null && (
+              ) : null}
+              {left != null &&
+                pending > 0 &&
+                availableBase != null &&
+                availableBase > 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    {formatNPR(Math.max(leftAfter ?? 0, 0))} can be taken now ({formatNPR(pending)} pending)
+                    {hasDiscount && " · after discount"}
+                  </p>
+                )}
+              {left != null &&
+                !(amountError || serverErrors.amount) &&
+                !(pending > 0 && availableBase != null && availableBase > 0) && (
                   <p className="text-muted-foreground text-xs">
                     Left to pay {formatNPR(left)}
                     {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
                   </p>
-                )
-              )}
+                )}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="payment-reference">Reference</Label>
@@ -606,7 +637,13 @@ function PaymentForm({
             variant="brand"
             onClick={submit}
             disabled={
-              saving || !!amountError || !!discountError || reasonMissing || !effectiveEnrollmentId || account == null
+              saving ||
+              !!amountError ||
+              !!discountError ||
+              reasonMissing ||
+              !effectiveEnrollmentId ||
+              !target ||
+              account == null
             }
           >
             Record payment

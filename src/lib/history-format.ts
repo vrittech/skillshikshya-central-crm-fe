@@ -1,4 +1,4 @@
-import { formatDate, formatNPR } from "@/lib/leads-format";
+import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
 import type { ApiDuePart } from "@/types/leads-api";
 
 function label(s: string) {
@@ -33,4 +33,47 @@ export function changeText(before: Record<string, unknown>, after: Record<string
         : `${name(k)}: ${show(before?.[k])} → ${show(after?.[k])}`,
     )
     .join(" · ");
+}
+
+const CORRECTION_LABELS: Record<string, string> = {
+  amount: "Amount",
+  payment_date: "Date",
+  account: "Account",
+  transaction_reference: "Reference",
+  notes: "Note",
+};
+const CORRECTION_FIELDS = ["amount", "payment_date", "account", "transaction_reference", "notes"];
+
+/**
+ * One line per corrected payment field for the "Payment corrected" history
+ * row: "Amount: NPR 5,000 → NPR 6,000". The history row also stores the
+ * payment id and both people's names in before/after; those are rendered
+ * separately, not as changed fields.
+ */
+export function paymentCorrectionLines(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string[] {
+  const show = (field: string, side: "before" | "after") => {
+    const values = side === "before" ? before : after;
+    const value = values?.[field];
+    if (field === "amount") {
+      return value == null || value === "" ? "—" : formatNPR(Number(value));
+    }
+    if (field === "payment_date") {
+      return value ? formatDateTime(String(value)) : "—";
+    }
+    if (field === "account") {
+      const name = values?.account_name;
+      return name ? String(name) : value == null || value === "" ? "—" : String(value);
+    }
+    return value == null || value === "" ? "—" : String(value);
+  };
+
+  const keys = CORRECTION_FIELDS.filter(
+    (key) => key in (before ?? {}) || key in (after ?? {}),
+  );
+  return keys.map(
+    (key) => `${CORRECTION_LABELS[key]}: ${show(key, "before")} → ${show(key, "after")}`,
+  );
 }
