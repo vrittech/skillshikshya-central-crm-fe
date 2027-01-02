@@ -1,13 +1,7 @@
-import { CheckCheck, History, Hourglass, MoreHorizontal, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { History, Hourglass } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -16,268 +10,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  useDecidePaymentChange,
-  useEditPayment,
-  usePaymentChanges,
-  usePaymentEditRights,
-} from "@/hooks/use-payment-changes";
-import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
-import { formatDateTime, formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
-import type {
-  ApiPaymentChange,
-  ApiPaymentChangeStatus,
-  ApiPaymentEditBody,
-  ApiPaymentMethod,
-  ApiPaymentPendingChange,
-} from "@/types/leads-api";
-import { AccountChips } from "./payment-fields";
+import { useDecidePaymentChange, usePaymentChanges } from "@/hooks/use-payment-changes";
+import { formatDateTime } from "@/lib/leads-format";
+import type { ApiPaymentChange, ApiPaymentChangeStatus } from "@/types/leads-api";
+import type { CorrectablePayment } from "./payment-correction";
 
-/** What the edit dialog and the row badges need to know about a payment. */
-export interface EditablePayment {
-  id: number;
-  leadId: number;
-  enrollmentId: number;
-  status: string;
-  amount: string | number;
-  payment_date: string;
-  account?: number | null;
-  account_name?: string;
-  transaction_reference?: string | null;
-  /** undefined: the list doesn't carry it, so the dialog doesn't offer it. */
-  notes?: string | null;
-  payment_method?: ApiPaymentMethod | null;
-  pending_change?: ApiPaymentPendingChange | null;
-  edit_count?: number;
-}
-
-const amountText = (v: string | number) => String(Number(v));
-/** The payment's time on the Nepal clock, as the datetime box shows it. */
-const localTime = (iso: string) => (iso ? formatDateToNepalIso(new Date(iso)).slice(0, 16) : "");
-
-/**
- * Edit a payment's amount, date, account, reference or note, with a reason.
- * With Payment: Edit it is applied at once; with only the ask right it waits
- * for someone who can edit payments to approve it.
- */
-export function PaymentEditDialog({
-  open,
-  onClose,
-  payment,
-}: {
-  open: boolean;
-  onClose: () => void;
-  payment: EditablePayment;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">{open && <EditForm payment={payment} onClose={onClose} />}</DialogContent>
-    </Dialog>
-  );
-}
-
-function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: () => void }) {
-  const { direct } = usePaymentEditRights();
-  const edit = useEditPayment();
-  // A Fonepay payment keeps its amount and account.
-  const online = p.payment_method === "fonepay";
-  const knowsNotes = p.notes !== undefined;
-
-  const initial = useMemo(
-    () => ({
-      amount: amountText(p.amount),
-      date: localTime(p.payment_date),
-      reference: p.transaction_reference ?? "",
-      notes: p.notes ?? "",
-    }),
-    [p.amount, p.payment_date, p.transaction_reference, p.notes],
-  );
-  const [amount, setAmount] = useState(initial.amount);
-  const [date, setDate] = useState(initial.date);
-  const [account, setAccount] = useState<number | null>(p.account ?? null);
-  const [reference, setReference] = useState(initial.reference);
-  const [notes, setNotes] = useState(initial.notes);
-  const [reason, setReason] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [topError, setTopError] = useState("");
-
-  // Only what changed is sent. An account that was switched off can't be
-  // picked, so a cleared pick means "no change".
-  const body: Omit<ApiPaymentEditBody, "reason"> = {};
-  if (!online && amount.trim() !== "" && Number(amount) !== Number(initial.amount)) body.amount = amount.trim();
-  if (date && date !== initial.date) body.payment_date = toNepalIso(date);
-  if (!online && account != null && account !== (p.account ?? null)) body.account = account;
-  if (reference.trim() !== initial.reference.trim()) body.transaction_reference = reference.trim();
-  if (knowsNotes && notes.trim() !== initial.notes.trim()) body.notes = notes.trim();
-  const changed = Object.keys(body).length > 0;
-  const amountBad = amount.trim() === "" || !(Number(amount) > 0);
-  const newReceipt =
-    direct &&
-    p.status === "successful" &&
-    (body.amount != null || body.payment_date != null || body.account != null || body.transaction_reference != null);
-
-  const clear = (key: string) => setErrors((e) => ({ ...e, [key]: "" }));
-
-  function submit() {
-    setErrors({});
-    setTopError("");
-    edit.mutate(
-      { leadId: p.leadId, enrollmentId: p.enrollmentId, paymentId: p.id, body: { ...body, reason: reason.trim() } },
-      {
-        onSuccess: onClose,
-        onError: (e) => {
-          const fields = fieldErrorsOf(e);
-          const known = ["amount", "payment_date", "account", "transaction_reference", "notes", "reason"];
-          const rest = Object.entries(fields).filter(([k]) => !known.includes(k));
-          setErrors(fields);
-          // Non-field reasons (one edit at a time, voided, Fonepay…) go on top.
-          if (rest.length > 0 || Object.keys(fields).length === 0) {
-            setTopError(rest.map(([, v]) => v).join(" ") || apiErrorMessage(e, "Could not edit the payment"));
-          }
-        },
-      },
-    );
-  }
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{direct ? "Edit payment" : "Ask for an edit"}</DialogTitle>
-        <DialogDescription>
-          {formatNPR(Number(p.amount))}
-          {p.account_name ? ` · ${p.account_name}` : ""} · {formatDateTime(p.payment_date)}
-          {!direct && " · Applied once someone who can edit payments approves it."}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-4 py-2 sm:grid-cols-2">
-        {topError && (
-          <p className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-sm sm:col-span-2">{topError}</p>
-        )}
-        <div className="grid gap-2">
-          <Label htmlFor="edit-payment-amount">Amount</Label>
-          <Input
-            id="edit-payment-amount"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            value={amount}
-            disabled={online}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              clear("amount");
-            }}
-          />
-          {errors.amount ? (
-            <p className="text-destructive text-xs">{errors.amount}</p>
-          ) : amountBad ? (
-            <p className="text-destructive text-xs">Amount must be more than 0.</p>
-          ) : (
-            online && <p className="text-muted-foreground text-xs">Paid online (Fonepay): the amount stays.</p>
-          )}
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="edit-payment-date">Date</Label>
-          <Input
-            id="edit-payment-date"
-            type="datetime-local"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              clear("payment_date");
-            }}
-          />
-          {errors.payment_date && <p className="text-destructive text-xs">{errors.payment_date}</p>}
-        </div>
-        <div className="grid gap-2 sm:col-span-2">
-          {online ? (
-            <>
-              <Label>Account</Label>
-              <p className="text-muted-foreground text-sm">{p.account_name || "—"} (paid online: the account stays)</p>
-            </>
-          ) : (
-            <AccountChips
-              value={account}
-              onChange={(v) => {
-                setAccount(v);
-                clear("account");
-              }}
-              remember={false}
-            />
-          )}
-          {errors.account && <p className="text-destructive text-xs">{errors.account}</p>}
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="edit-payment-reference">Reference</Label>
-          <Input
-            id="edit-payment-reference"
-            placeholder="Transaction ID"
-            value={reference}
-            onChange={(e) => {
-              setReference(e.target.value);
-              clear("transaction_reference");
-            }}
-          />
-          {errors.transaction_reference && (
-            <p className="text-destructive text-xs">{errors.transaction_reference}</p>
-          )}
-        </div>
-        {knowsNotes && (
-          <div className="grid gap-2">
-            <Label htmlFor="edit-payment-notes">Note</Label>
-            <Input
-              id="edit-payment-notes"
-              value={notes}
-              onChange={(e) => {
-                setNotes(e.target.value);
-                clear("notes");
-              }}
-            />
-            {errors.notes && <p className="text-destructive text-xs">{errors.notes}</p>}
-          </div>
-        )}
-        <div className="grid gap-2 sm:col-span-2">
-          <Label htmlFor="edit-payment-reason" required>
-            Reason
-          </Label>
-          <Textarea
-            id="edit-payment-reason"
-            rows={2}
-            placeholder="Why the payment is edited"
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-              clear("reason");
-            }}
-          />
-          {errors.reason && <p className="text-destructive text-xs">{errors.reason}</p>}
-        </div>
-        {newReceipt && (
-          <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 sm:col-span-2">
-            The receipt will be cancelled and a new one sent to the student.
-          </p>
-        )}
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="brand"
-          loading={edit.isPending}
-          disabled={edit.isPending || !changed || amountBad || !reason.trim()}
-          onClick={submit}
-        >
-          {direct ? "Save changes" : "Send for approval"}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
+/* Payment edits from before corrections: their record, and deciding any still
+   waiting. Changing a payment is asked for in payment-correction.tsx. */
 
 /** Reject a waiting edit, with an optional reason for the person who asked. */
 export function RejectEditDialog({
@@ -333,74 +76,11 @@ export function RejectEditDialog({
   );
 }
 
-/** A waiting edit's "…" menu: Approve / Reject (Payment: Edit) or Cancel (the person who asked). */
-export function EditDecisionMenu({
-  change,
-  canDecide,
-  canCancel,
-}: {
-  change: { id: number; summary: string[] };
-  canDecide: boolean;
-  canCancel: boolean;
-}) {
-  const decide = useDecidePaymentChange();
-  const [rejecting, setRejecting] = useState(false);
-  if (!canDecide && !canCancel) return null;
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground size-8 rounded-full"
-            title="Edit actions"
-            aria-label="Edit actions"
-          >
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {canDecide && (
-            <DropdownMenuItem
-              disabled={decide.isPending}
-              onSelect={() => decide.mutate({ id: change.id, action: "approve" })}
-            >
-              <CheckCheck /> Approve edit
-            </DropdownMenuItem>
-          )}
-          {canDecide && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setRejecting(true)}>
-              <X /> Reject edit
-            </DropdownMenuItem>
-          )}
-          {canCancel && (
-            <DropdownMenuItem
-              disabled={decide.isPending}
-              onSelect={() => decide.mutate({ id: change.id, action: "cancel" })}
-            >
-              <Undo2 /> Cancel my edit
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {canDecide && (
-        <RejectEditDialog
-          open={rejecting}
-          onClose={() => setRejecting(false)}
-          changeId={change.id}
-          summary={change.summary}
-        />
-      )}
-    </>
-  );
-}
-
 /**
  * Beside a payment: "Edit waiting" (what and who; Approve / Reject / Cancel
  * are in the row's "…" menu) and "Edited" (its applied edits, on click).
  */
-export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment, "id" | "pending_change" | "edit_count"> }) {
+export function PaymentEditState({ payment: p }: { payment: Pick<CorrectablePayment, "id" | "pending_change" | "edit_count"> }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const pc = p.pending_change;
   const edits = p.edit_count ?? 0;
@@ -445,7 +125,7 @@ const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
   cancelled: "bg-muted text-muted-foreground",
 };
 
-export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
+function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
   return (
     <Badge variant="secondary" className={CHANGE_TONE[change.status]}>
       {change.status_display}
