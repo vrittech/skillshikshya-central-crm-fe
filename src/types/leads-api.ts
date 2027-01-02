@@ -590,6 +590,8 @@ export interface ApiEnrollment {
   discounts_total?: string;
   write_offs_total?: string;
   refunds_total?: string;
+  /** Sum of pending (unconfirmed) payments on this enrollment. */
+  pending_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
   is_full_paid: boolean;
