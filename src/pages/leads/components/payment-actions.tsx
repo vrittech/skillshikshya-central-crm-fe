@@ -69,7 +69,7 @@ export function PaymentActions({
   const editable: EditablePayment | null = edit
     ? { ...edit, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }
     : null;
-  const showEdit = !!editable && rights.direct && canEditPayment(editable);
+  const showEdit = !!editable && rights.ask && canEditPayment(editable);
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { user, hasPerm } = useAuth();
