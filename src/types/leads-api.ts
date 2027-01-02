@@ -595,6 +595,8 @@ export interface ApiEnrollment {
   refunds_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
+  /** Payments recorded but not confirmed yet. Still in remaining_amount, but a new payment can't use this part. */
+  pending_total: string;
   is_full_paid: boolean;
   /** The agent the sale counts for. Fixed at confirm; then only Change agent moves it. */
   sold_by?: number | null;
@@ -868,7 +870,11 @@ export interface ApiPayment {
   voided_at?: string | null;
   /** Number of the payment's active receipt; null when it has none (e.g. it was cancelled). */
   receipt_number?: string | null;
-  /** The edit waiting for approval on this payment, if any. */
+  /** The correction waiting for a second person, if any. */
+  waiting_correction?: ApiPaymentWaitingCorrection | null;
+  /** My own correction when it was rejected; null for everyone else. */
+  rejected_correction?: ApiPaymentRejectedCorrection | null;
+  /** An edit from before corrections, still waiting. */
   pending_change?: ApiPaymentPendingChange | null;
   /** How many edits were applied to it. */
   edit_count?: number;
@@ -897,12 +903,84 @@ export interface ApiPaymentPendingChange {
   created_at: string;
 }
 
-/** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
-export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
+/** The correction waiting on a payment (on the payment rows). */
+export interface ApiPaymentWaitingCorrection {
+  id: number;
+  /** Ready-made lines, e.g. "Amount: NPR 5,000 → NPR 7,000". */
+  summary: string[];
+  reason: string;
+  requested_by: number | null;
+  requested_by_name: string | null;
+  created_at: string;
+}
+
+/** My rejected correction on a payment, until it is asked about again. */
+export interface ApiPaymentRejectedCorrection {
+  id: number;
+  summary: string[];
+  reason: string;
+  reject_reason: string;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
+
+/** POST …/payments/{id}/request-correction/: only the fields that change, plus the reason. */
+export type ApiPaymentCorrectionBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
+
+export type ApiPaymentCorrectionStatus = "waiting" | "approved" | "rejected" | "outdated" | "withdrawn";
+
+/** A request to correct a payment, which someone else decides: GET /api/payment-corrections/. */
+export interface ApiPaymentCorrection {
+  id: number;
+  /** null: the payment was deleted since. */
+  payment: number | null;
+  enrollment: number;
+  lead: number;
+  lead_name: string;
+  course_name: string;
+  /** The payment as it was when this was asked. */
+  original_amount: string;
+  original_payment_date: string;
+  original_account: number | null;
+  original_account_name: string;
+  original_transaction_reference: string | null;
+  original_notes: string | null;
+  /** The values asked for; the same as the original where nothing changes. */
+  requested_amount: string;
+  requested_payment_date: string;
+  requested_account: number | null;
+  requested_account_name: string;
+  requested_transaction_reference: string | null;
+  requested_notes: string | null;
+  summary: string[];
+  reason: string;
+  status: ApiPaymentCorrectionStatus;
+  status_display: string;
+  requested_by: number | null;
+  requested_by_name: string | null;
+  decided_by: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  reject_reason: string;
+  created_at: string;
+  updated_at: string;
+  /** Waiting, I may approve corrections, and I didn't ask for this one. */
+  can_decide: boolean;
+  can_withdraw: boolean;
+}
+
+export interface PaymentCorrectionListParams {
+  status?: ApiPaymentCorrectionStatus;
+  lead?: number;
+  enrollment?: number;
+  payment?: number;
+  page?: number;
+  page_size?: number;
+}
 
 export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
 
-/** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
+/** One edit of a payment from before corrections — GET /api/payment-changes/. */
 export interface ApiPaymentChange {
   id: number;
   payment: number;
@@ -927,13 +1005,6 @@ export interface ApiPaymentChange {
   created_at: string;
   can_decide: boolean;
   can_cancel: boolean;
-}
-
-/** The reply to an edit: 200 applied, 202 waiting for approval. */
-export interface ApiPaymentEditResult {
-  applied: boolean;
-  change: ApiPaymentChange;
-  payment: ApiPayment;
 }
 
 export interface PaymentChangeListParams {
@@ -984,6 +1055,7 @@ export type ApiHistoryAction =
   | "delete_payment"
   | "change_account"
   | "edit_payment"
+  | "correct_payment"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -1131,6 +1203,7 @@ export interface ApiEnrollmentListRow {
   agreed_amount: string;
   total_paid: string;
   remaining_amount: string;
+  pending_total: string;
   is_full_paid: boolean;
   /** The agent the sale counts for, and the day of the sale. */
   sold_by?: number | null;
@@ -1155,6 +1228,9 @@ export interface ApiPaymentListRow {
   received_by?: number | null;
   received_by_name?: string;
   receipt_number?: string | null;
+  waiting_correction?: ApiPaymentWaitingCorrection | null;
+  /** My own correction when it was rejected; null for everyone else. */
+  rejected_correction?: ApiPaymentRejectedCorrection | null;
   pending_change?: ApiPaymentPendingChange | null;
   edit_count?: number;
 }
