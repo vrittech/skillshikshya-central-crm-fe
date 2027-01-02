@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CreditCard,
   FileBadge,
+  FilePenLine,
   FileText,
   Funnel,
   GraduationCap,
@@ -49,7 +50,7 @@ export interface NavItem {
   /** Pages under this link that have a link of their own, so this one is not shown as open there. */
   except?: string[];
   /** A count beside the link: "tasks" = my overdue and due-today tasks. */
-  badge?: "tasks";
+  badge?: "tasks" | "paymentCorrections";
 }
 
 /** The four rights on certificate templates; any one opens the page. */
@@ -111,6 +112,13 @@ export const navGroups: NavGroup[] = [
     label: "Money",
     items: [
       { to: "/payments", label: "Payments", icon: CreditCard, cap: ["payment.record", "payment.view"] },
+      {
+        to: "/payment-corrections",
+        label: "Payment corrections",
+        icon: FilePenLine,
+        anyPerm: ["lead.approve_paymentchangerequest"],
+        badge: "paymentCorrections",
+      },
       { to: "/invoices", label: "Invoices", icon: FileText, cap: ["payment.record", "invoices.view"] },
       { to: "/dues", label: "Dues", icon: Wallet, cap: "reports.view" },
       { to: "/batch-profit", label: "Batch profit", icon: PiggyBank, cap: "reports.view" },

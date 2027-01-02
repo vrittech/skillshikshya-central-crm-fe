@@ -1,6 +1,6 @@
 import { CreditCard, Search } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,16 +14,14 @@ import {
 import { ListPager } from "@/components/list-pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import { usePayments } from "@/hooks/use-billing";
 import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
-import { PaymentEditState } from "@/pages/leads/components/payment-edit";
-import { usePaymentChanges, usePaymentEditRights } from "@/hooks/use-payment-changes";
-import { PaymentChangesTable } from "./payment-changes";
+import { PaymentCorrectionState } from "@/pages/leads/components/payment-correction";
 import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import type { ApiPaymentStatus } from "@/types/leads-api";
 
@@ -40,6 +38,7 @@ const STATUSES: ApiPaymentStatus[] = ["pending", "successful", "failed", "refund
 export default function PaymentsPage() {
   const navigate = useNavigate();
   const { can } = useRole();
+  const { hasPerm } = useAuth();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ApiPaymentStatus | "all">("all");
   const [account, setAccount] = useState("all");
@@ -47,29 +46,8 @@ export default function PaymentsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [payOpen, setPayOpen] = useState(false);
-  const editRights = usePaymentEditRights();
-  // The row buttons: Payment: Edit, or the right to ask for an edit.
-  const canEdit = can("payment.manage") || editRights.any;
-  // Tabs: every payment, the edits waiting for my approval, the edits I asked for.
-  const [params, setParams] = useSearchParams();
-  const tabs = [
-    "all",
-    ...(editRights.direct ? ["approve"] : []),
-    ...(editRights.ask ? ["mine"] : []),
-  ];
-  const tab = tabs.includes(params.get("tab") ?? "") ? (params.get("tab") as string) : "all";
-  const setTab = (v: string) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (v === "all") next.delete("tab");
-        else next.set("tab", v);
-        return next;
-      },
-      { replace: true },
-    );
-  const waitingQ = usePaymentChanges({ status: "pending", page_size: 1 }, editRights.direct);
-  const waiting = waitingQ.data?.count ?? 0;
+  // The row buttons: Payment: Edit, or the right to delete a payment.
+  const canEdit = can("payment.manage") || hasPerm("lead.delete_payment");
   // Successful total for the filters across every page, not just this one.
   const { rows, count, successfulTotal, isLoading } = usePayments({
     page,
@@ -88,30 +66,6 @@ export default function PaymentsPage() {
         </p>
       </div>
 
-      {tabs.length > 1 && (
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="all">All payments</TabsTrigger>
-            {editRights.direct && (
-              <TabsTrigger value="approve">
-                Edits to approve
-                {waiting > 0 && (
-                  <Badge variant="brand" className="ml-1 px-1.5 py-0 text-[10px]">
-                    {waiting}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            )}
-            {editRights.ask && <TabsTrigger value="mine">My edit requests</TabsTrigger>}
-          </TabsList>
-        </Tabs>
-      )}
-
-      {tab === "approve" && <PaymentChangesTable mode="approve" />}
-      {tab === "mine" && <PaymentChangesTable mode="mine" />}
-
-      {tab === "all" && (
-      <>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative max-w-sm min-w-[13rem] flex-1">
           <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -234,8 +188,13 @@ export default function PaymentsPage() {
                       </Badge>
                       {/* Its buttons and dialogs don't open the lead. */}
                       <span className="contents" onClick={(e) => e.stopPropagation()}>
-                        <PaymentEditState
-                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount }}
+                        <PaymentCorrectionState
+                          payment={{
+                            pending_change: p.pendingChange,
+                            pending_change_mine: p.pendingChangeMine,
+                            latest_correction: p.latestCorrection,
+                            my_rejected_change: p.myRejectedChange,
+                          }}
                         />
                       </span>
                     </div>
@@ -257,12 +216,16 @@ export default function PaymentsPage() {
                             receiptNumber={p.receiptNumber}
                             accountId={p.accountId}
                             accountName={p.method}
+                            money={p.money}
                             edit={{
                               payment_date: p.paidAt,
                               transaction_reference: p.reference ?? null,
+                              notes: p.notes ?? null,
                               payment_method: p.paymentMethod,
                               pending_change: p.pendingChange,
-                              edit_count: p.editCount,
+                              pending_change_mine: p.pendingChangeMine,
+                              latest_correction: p.latestCorrection,
+                              my_rejected_change: p.myRejectedChange,
                             }}
                           />
                         </div>
@@ -286,8 +249,6 @@ export default function PaymentsPage() {
           }}
         />
       </div>
-      </>
-      )}
 
       <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} allowLeadPick />
     </div>

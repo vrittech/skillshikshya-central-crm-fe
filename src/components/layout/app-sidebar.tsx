@@ -22,6 +22,7 @@ import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
 import { useNavFlags } from "@/hooks/use-nav-flags";
+import { APPROVE_PAYMENT_CORRECTIONS, useWaitingCorrections } from "@/hooks/use-payment-changes";
 import { cn } from "@/lib/utils";
 import { useTaskBadge } from "@/hooks/use-tasks";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
@@ -158,9 +159,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "paymentCorrections" && collapsed && <CorrectionBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "paymentCorrections" && !collapsed && <CorrectionBadge />}
     </NavLink>
   );
 }
@@ -231,6 +234,26 @@ function ProfileCard({ collapsed, hideWhenCollapsed }: { collapsed: boolean; hid
       </DropdownMenu>
       <ChangePasswordDialog open={changePwOpen} onOpenChange={setChangePwOpen} />
     </>
+  );
+}
+
+/** Payment corrections waiting for approval, beside the menu item. */
+function CorrectionBadge({ dot = false }: { dot?: boolean }) {
+  const { hasPerm } = useAuth();
+  const enabled = hasPerm(APPROVE_PAYMENT_CORRECTIONS);
+  const q = useWaitingCorrections(enabled);
+  const n = q.data ?? 0;
+  if (!enabled || n === 0) return null;
+  if (dot) {
+    return <span className="absolute -top-1 -right-1 size-2 rounded-full bg-white" aria-hidden />;
+  }
+  return (
+    <span
+      className="ml-auto min-w-5 rounded-full bg-white px-1.5 text-center text-[11px] leading-5 font-semibold text-sidebar tabular-nums"
+      title={`${n} waiting for approval`}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }
 

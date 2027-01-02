@@ -2,19 +2,19 @@ import { api } from "@/lib/api";
 import type { Paginated } from "@/types";
 import type {
   ApiPaymentChange,
-  ApiPaymentEditBody,
-  ApiPaymentEditResult,
+  ApiPaymentCorrectionBody,
+  ApiPaymentCorrectionResult,
   PaymentChangeListParams,
-} from "@/types/leads-api";
+} from "@/types/payment-changes";
 
 const BASE = "/payment-changes/";
 
-/** Editing a payment: at once (Payment: Edit) or asked for and approved (requirement 20). */
+/** Payment corrections: ask another person to approve a wrong payment's fix. */
 export const paymentChangesService = {
-  /** 200: applied now. 202: waiting for approval. Send only the fields that change. */
-  async edit(leadId: number, enrollmentId: number, paymentId: number, body: ApiPaymentEditBody) {
-    const { data } = await api.post<ApiPaymentEditResult>(
-      `/leads/${leadId}/enrollments/${enrollmentId}/payments/${paymentId}/edit/`,
+  /** 201: waiting for approval. Send only the fields that change. */
+  async request(leadId: number, enrollmentId: number, paymentId: number, body: ApiPaymentCorrectionBody) {
+    const { data } = await api.post<ApiPaymentCorrectionResult>(
+      `/leads/${leadId}/enrollments/${enrollmentId}/payments/${paymentId}/request-change/`,
       body,
     );
     return data;
@@ -27,12 +27,12 @@ export const paymentChangesService = {
     const { data } = await api.post<ApiPaymentChange>(`${BASE}${id}/approve/`);
     return data;
   },
-  async reject(id: number, reason?: string) {
-    const { data } = await api.post<ApiPaymentChange>(`${BASE}${id}/reject/`, reason ? { reason } : {});
+  async reject(id: number, reason: string) {
+    const { data } = await api.post<ApiPaymentChange>(`${BASE}${id}/reject/`, { reason });
     return data;
   },
-  async cancel(id: number) {
-    const { data } = await api.post<ApiPaymentChange>(`${BASE}${id}/cancel/`);
+  async withdraw(id: number) {
+    const { data } = await api.post<ApiPaymentChange>(`${BASE}${id}/withdraw/`);
     return data;
   },
 };
