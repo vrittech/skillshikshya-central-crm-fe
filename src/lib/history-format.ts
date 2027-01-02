@@ -11,8 +11,10 @@ const KEY_NAMES: Record<string, string> = { agent: "Counselor" };
 /** "status: active → cancelled · amount: 10000.00" — unchanged values are shown once. */
 export function changeText(before: Record<string, unknown>, after: Record<string, unknown>) {
   // Ids sit next to the names they belong to (agent_id with agent); the name is enough.
+  // Payment correction rows carry the payment id and both people beside the changed fields.
+  const hidden = new Set(["payment", "requested_by", "approved_by"]);
   const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter(
-    (k) => !k.endsWith("_id"),
+    (k) => !k.endsWith("_id") && !hidden.has(k),
   );
   const show = (v: unknown) => {
     if (Array.isArray(v)) {

@@ -997,6 +997,7 @@ export function useRequestPaymentChange() {
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["enrollments"] });
       void qc.invalidateQueries({ queryKey: ["payments"] });
+      void qc.invalidateQueries({ queryKey: ["payment-changes"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not request the correction")),
   });
@@ -1019,6 +1020,7 @@ export function useChangePaymentAccount() {
       void qc.invalidateQueries({ queryKey: ["enrollments"] });
       void qc.invalidateQueries({ queryKey: ["payments"] });
       void qc.invalidateQueries({ queryKey: ["invoices"] });
+      void qc.invalidateQueries({ queryKey: ["payment-changes"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not change the account")),
   });
@@ -1057,6 +1059,7 @@ export function usePaymentAction() {
       void qc.invalidateQueries({ queryKey: ["enrollments"] });
       void qc.invalidateQueries({ queryKey: ["payments"] });
       void qc.invalidateQueries({ queryKey: ["invoices"] });
+      void qc.invalidateQueries({ queryKey: ["payment-changes"] });
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not update the payment")),
   });
@@ -1079,7 +1082,7 @@ export function useDeletePayment() {
     }) => leadsService.deletePayment(leadId, enrollmentId, id, reason),
     onSuccess: () => {
       toast.success("Payment deleted");
-      for (const key of ["lead", "enrollments", "payments", "invoices", "course-batches", "reports", "students"]) {
+      for (const key of ["lead", "enrollments", "payments", "invoices", "course-batches", "reports", "students", "payment-changes"]) {
         void qc.invalidateQueries({ queryKey: [key] });
       }
     },

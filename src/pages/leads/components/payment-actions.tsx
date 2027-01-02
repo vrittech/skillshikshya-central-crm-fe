@@ -1,10 +1,11 @@
-import { ArrowLeftRight, Ban, Check, FileText, PencilLine, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Ban, Check, FileText, PencilLine, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { HardDeleteDialog } from "@/components/hard-delete-dialog";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/auth";
+import { useWithdrawPaymentChange } from "@/hooks/use-payment-changes";
 import { useChangePaymentAccount, useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
 import { formatNPR } from "@/lib/leads-format";
 import { AccountChips } from "./payment-fields";
@@ -30,6 +31,7 @@ export function PaymentActions({
   accountId,
   accountName,
   pendingChange,
+  pendingChangeBy,
   remainingAmount,
   pendingTotal,
 }: {
@@ -47,6 +49,8 @@ export function PaymentActions({
   accountName?: string;
   /** Waiting correction request id, or null. */
   pendingChange?: number | null;
+  /** Who asked for the waiting correction; the requester can withdraw it. */
+  pendingChangeBy?: number | null;
   /** Enrollment money, when the row already has it (the lead page does). */
   remainingAmount?: number | null;
   pendingTotal?: number | null;
@@ -54,10 +58,13 @@ export function PaymentActions({
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
-  const { hasPerm } = useAuth();
+  const { user, hasPerm } = useAuth();
   const canDelete = hasPerm("lead.delete_payment");
   const canCorrect = (status === "pending" || status === "successful") && hasPerm("lead.change_payment");
   const del = useDeletePayment();
+  const withdraw = useWithdrawPaymentChange();
+  const canWithdraw =
+    pendingChange != null && pendingChangeBy != null && user?.id === pendingChangeBy;
   const [accountOpen, setAccountOpen] = useState(false);
   const [newAccount, setNewAccount] = useState<number | null>(null);
   const mutation = usePaymentAction();
@@ -103,6 +110,20 @@ export function PaymentActions({
           onClick={() => setCorrectOpen(true)}
         >
           <PencilLine />
+        </Button>
+      )}
+      {canWithdraw && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground size-8"
+          title="Withdraw correction request"
+          aria-label="Withdraw correction request"
+          loading={withdraw.isPending && withdraw.variables === pendingChange}
+          disabled={withdraw.isPending}
+          onClick={() => withdraw.mutate(pendingChange as number)}
+        >
+          <Undo2 />
         </Button>
       )}
       <Button

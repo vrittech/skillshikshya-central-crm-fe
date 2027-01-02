@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import { useRole } from "@/context/role";
 import { CertificateLine } from "./certificate-line";
 import { ChangeDialog } from "./change-dialog";
@@ -75,6 +76,7 @@ import {
 import { daysText, dueSummary } from "@/lib/due-dates";
 import { copyText } from "@/lib/clipboard";
 import { changeText } from "@/lib/history-format";
+import { correctionHistoryParts } from "@/lib/payment-corrections";
 import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
 import { canSit, courseChangeBlock, enrolledBatchIfDifferent, seatText } from "@/lib/seats";
 import { cn } from "@/lib/utils";
@@ -91,6 +93,7 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
+import { CorrectedBadge, RejectedCorrectionNote } from "./payment-correction-marks";
 import { CorrectionWaitingBadge } from "./payment-fields";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
@@ -310,9 +313,11 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             </p>
             {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
             <VoidNote payment={p} />
+            <RejectedCorrectionNote change={p.my_rejected_change} />
           </div>
           <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
             {p.pending_change != null && <CorrectionWaitingBadge />}
+            <CorrectedBadge correction={p.latest_correction} />
             <PaymentPill status={p.status} />
             {can("payment.manage") && leadId != null && (
               <PaymentActions
@@ -328,6 +333,7 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
                 accountId={p.account}
                 accountName={p.account_name}
                 pendingChange={p.pending_change}
+                pendingChangeBy={p.pending_change_by}
                 remainingAmount={Number(enrollment.remaining_amount)}
                 pendingTotal={Number(enrollment.pending_total ?? 0)}
               />
@@ -343,6 +349,8 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
 
 function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enrollment: ApiEnrollment }) {
   const { history, isLoading } = useEnrollmentHistory(leadId, enrollment.id);
+  const hasCorrection = history.some((h) => h.action === "correct_payment");
+  const accountsQ = usePaymentAccounts(hasCorrection);
 
   if (isLoading) return <Skeleton className="h-16 w-full rounded-xl" />;
   if (!history.length)
@@ -350,29 +358,56 @@ function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enroll
 
   return (
     <ul className="divide-border divide-y">
-      {history.map((h) => (
-        <li key={h.id} className="py-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-medium">{h.action_display}</p>
-            <p className="text-muted-foreground text-xs">
-              {formatDateTime(h.created_at)}
-              {h.performed_by_name ? ` · by ${h.performed_by_name}` : ""}
-            </p>
-          </div>
-          <p className="mt-0.5 text-sm">“{h.reason}”</p>
-          {(Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
-            <p
-              className={cn(
-                "text-muted-foreground mt-0.5 text-xs",
-                // A Teams account is an email: keep its case.
-                !("teams_account" in (h.after ?? {})) && "capitalize",
-              )}
-            >
-              {changeText(h.before, h.after)}
-            </p>
-          )}
-        </li>
-      ))}
+      {history.map((h) => {
+        const correction =
+          h.action === "correct_payment"
+            ? correctionHistoryParts(h.before, h.after, accountsQ.data?.results ?? [])
+            : null;
+        return (
+          <li key={h.id} className="py-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium">{h.action_display}</p>
+              <p className="text-muted-foreground text-xs">
+                {formatDateTime(h.created_at)}
+                {h.performed_by_name ? ` · by ${h.performed_by_name}` : ""}
+              </p>
+            </div>
+            <p className="mt-0.5 text-sm">“{h.reason}”</p>
+            {correction ? (
+              <>
+                {correction.rows.map((row) => (
+                  <p key={row.field} className="mt-0.5 text-xs break-words">
+                    <span className="font-medium">{row.label}:</span>{" "}
+                    <span className="text-muted-foreground line-through decoration-muted-foreground/50">
+                      {row.before}
+                    </span>{" "}
+                    <span aria-hidden>→</span> <span className="font-medium">{row.after}</span>
+                  </p>
+                ))}
+                {(correction.askedBy || correction.approvedBy) && (
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    {correction.askedBy ? `Asked by ${correction.askedBy}` : ""}
+                    {correction.askedBy && correction.approvedBy ? " · " : ""}
+                    {correction.approvedBy ? `Approved by ${correction.approvedBy}` : ""}
+                  </p>
+                )}
+              </>
+            ) : (
+              (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
+                <p
+                  className={cn(
+                    "text-muted-foreground mt-0.5 text-xs",
+                    // A Teams account is an email: keep its case.
+                    !("teams_account" in (h.after ?? {})) && "capitalize",
+                  )}
+                >
+                  {changeText(h.before, h.after)}
+                </p>
+              )
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -1286,10 +1321,13 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                 {p.transaction_reference || "no ref"}
                 {p.received_by_name ? ` · by ${p.received_by_name}` : ""}
               </p>
+              {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
               <VoidNote payment={p} />
+              <RejectedCorrectionNote change={p.my_rejected_change} />
             </div>
             <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
               {p.pending_change != null && <CorrectionWaitingBadge />}
+              <CorrectedBadge correction={p.latest_correction} />
               <PaymentPill status={p.status} />
               {can("payment.manage") && e && leadId != null && (
                 <PaymentActions
@@ -1305,6 +1343,7 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                   accountId={p.account}
                   accountName={p.account_name}
                   pendingChange={p.pending_change}
+                  pendingChangeBy={p.pending_change_by}
                   remainingAmount={Number(e.remaining_amount)}
                   pendingTotal={Number(e.pending_total ?? 0)}
                 />

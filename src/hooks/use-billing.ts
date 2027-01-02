@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { globalListsService } from "@/services/global-lists.service";
 import type { ApiPaymentStatus } from "@/types/leads-api";
+import type { PaymentChangeSummary } from "@/types/payment-changes";
 
 export interface PaymentRow {
   id: string;
@@ -22,6 +23,9 @@ export interface PaymentRow {
   receiptNumber?: string | null;
   /** Id of the waiting correction request, or null. */
   pendingChange?: number | null;
+  pendingChangeBy?: number | null;
+  latestCorrection?: PaymentChangeSummary | null;
+  myRejectedChange?: PaymentChangeSummary | null;
 }
 
 export interface PaymentListParams {
@@ -69,6 +73,9 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     notes: p.notes,
     receiptNumber: p.receipt_number,
     pendingChange: p.pending_change,
+    pendingChangeBy: p.pending_change_by,
+    latestCorrection: p.latest_correction,
+    myRejectedChange: p.my_rejected_change,
   }));
   const count = query.data?.count ?? 0;
   const successfulTotal = Number(summary.data?.successful_total ?? 0);

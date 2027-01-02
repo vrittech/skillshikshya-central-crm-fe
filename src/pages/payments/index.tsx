@@ -20,6 +20,7 @@ import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
+import { CorrectedBadge, RejectedCorrectionNote } from "@/pages/leads/components/payment-correction-marks";
 import { CorrectionWaitingBadge } from "@/pages/leads/components/payment-fields";
 import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import type { ApiPaymentStatus } from "@/types/leads-api";
@@ -174,7 +175,10 @@ export default function PaymentsPage() {
                   <TableCell>
                     {p.method.replace(/_/g, " ") || "—"}
                   </TableCell>
-                  <TableCell className="text-muted-foreground font-mono text-xs">{p.reference || "—"}</TableCell>
+                  <TableCell className="text-muted-foreground font-mono text-xs">
+                    {p.reference || "—"}
+                    <RejectedCorrectionNote change={p.myRejectedChange} className="font-sans" />
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
@@ -184,6 +188,7 @@ export default function PaymentsPage() {
                         {p.status}
                       </Badge>
                       {p.pendingChange != null && <CorrectionWaitingBadge />}
+                      <CorrectedBadge correction={p.latestCorrection} />
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{p.receivedBy || "—"}</TableCell>
@@ -207,6 +212,7 @@ export default function PaymentsPage() {
                             accountId={p.accountId}
                             accountName={p.method}
                             pendingChange={p.pendingChange}
+                            pendingChangeBy={p.pendingChangeBy}
                           />
                         </div>
                       )}
