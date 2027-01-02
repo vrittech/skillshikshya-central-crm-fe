@@ -69,7 +69,7 @@ export function PaymentActions({
   const editable: EditablePayment | null = edit
     ? { ...edit, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }
     : null;
-  const showEdit = !!editable && rights.any && canEditPayment(editable);
+  const showEdit = !!editable && rights.direct && canEditPayment(editable);
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { user, hasPerm } = useAuth();
@@ -95,7 +95,7 @@ export function PaymentActions({
   const main = [
     showEdit && (
       <DropdownMenuItem key="edit" onSelect={() => setEditOpen(true)}>
-        <Pencil /> {rights.direct ? "Edit payment" : "Ask for an edit"}
+        <Pencil /> Request correction
       </DropdownMenuItem>
     ),
     canDecideEdit && (

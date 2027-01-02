@@ -147,7 +147,7 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{direct ? "Edit payment" : "Ask for an edit"}</DialogTitle>
+        <DialogTitle>Request correction</DialogTitle>
         <DialogDescription>
           {formatNPR(Number(p.amount))}
           {p.account_name ? ` · ${p.account_name}` : ""} · {formatDateTime(p.payment_date)}
@@ -412,7 +412,7 @@ export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment
           <Tooltip>
             <TooltipTrigger asChild>
               <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700">
-                <Hourglass className="size-3" /> Edit waiting
+                <Hourglass className="size-3" /> Correction waiting
               </Badge>
             </TooltipTrigger>
             <TooltipContent className="max-w-xs">
