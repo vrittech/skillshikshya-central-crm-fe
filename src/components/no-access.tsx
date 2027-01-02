@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { useAuth } from "@/context/auth";
 import { useRole, type Capability } from "@/context/role";
 
 export function NoAccess() {
@@ -22,4 +23,22 @@ export function RequireCaps({
 }) {
   const { canAll } = useRole();
   return canAll(caps) ? <>{children}</> : <NoAccess />;
+}
+
+/**
+ * Shows the page only to users with the Django permission given.
+ * Used by pages whose access is a single backend right rather than a role
+ * capability (for example Payment corrections, which needs
+ * `lead.approve_paymentchangerequest`). A direct URL without the right shows
+ * the same no-access screen as RequireCaps.
+ */
+export function RequirePerm({
+  perm,
+  children,
+}: {
+  perm: string;
+  children: React.ReactNode;
+}) {
+  const { hasPerm } = useAuth();
+  return hasPerm(perm) ? <>{children}</> : <NoAccess />;
 }

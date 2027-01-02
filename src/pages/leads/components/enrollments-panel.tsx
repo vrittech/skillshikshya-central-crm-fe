@@ -74,7 +74,7 @@ import {
 } from "@/hooks/use-leads";
 import { daysText, dueSummary } from "@/lib/due-dates";
 import { copyText } from "@/lib/clipboard";
-import { changeText } from "@/lib/history-format";
+import { changeText, paymentCorrectionLines } from "@/lib/history-format";
 import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
 import { canSit, courseChangeBlock, enrolledBatchIfDifferent, seatText } from "@/lib/seats";
 import { cn } from "@/lib/utils";
@@ -91,8 +91,8 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
-import { PaymentEditState } from "./payment-edit";
-import { usePaymentEditRights } from "@/hooks/use-payment-changes";
+import { PaymentCorrectionState, RejectedCorrectionNote } from "./payment-correction";
+import { usePaymentCorrectionRights } from "@/hooks/use-payment-changes";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
 
@@ -290,7 +290,7 @@ function Fee({ label: l, value, strong }: { label: string; value: string; strong
 
 function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollment: ApiEnrollment }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const rights = usePaymentCorrectionRights();
   const { payments, isLoading } = useEnrollmentPayments(leadId, enrollment.id);
 
   if (isLoading) return <Skeleton className="h-16 w-full rounded-xl" />;
@@ -312,11 +312,12 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             </p>
             {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
             <VoidNote payment={p} />
+            <RejectedCorrectionNote payment={p} />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <PaymentEditState payment={p} />
+            <PaymentCorrectionState payment={p} />
             <PaymentPill status={p.status} />
-            {(can("payment.manage") || editRights.any) && leadId != null && (
+            {(can("payment.manage") || rights.decide) && leadId != null && (
               <PaymentActions
                 leadId={leadId}
                 enrollmentId={enrollment.id}
@@ -326,7 +327,7 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
                 receiptNumber={p.receipt_number}
                 accountId={p.account}
                 accountName={p.account_name}
-                edit={p}
+                correction={{ ...p, enrollment }}
               />
             )}
           </div>
@@ -347,31 +348,59 @@ function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enroll
 
   return (
     <ul className="divide-border divide-y">
-      {history.map((h) => (
-        <li key={h.id} className="py-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-medium">{h.action_display}</p>
-            <p className="text-muted-foreground text-xs">
-              {formatDateTime(h.created_at)}
-              {h.performed_by_name ? ` · by ${h.performed_by_name}` : ""}
-            </p>
-          </div>
-          <p className="mt-0.5 text-sm">“{h.reason}”</p>
-          {/* "Payment edited" already spells out the change in its reason. */}
-          {h.action !== "edit_payment" &&
-            (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
-            <p
-              className={cn(
-                "text-muted-foreground mt-0.5 text-xs",
-                // A Teams account is an email: keep its case.
-                !("teams_account" in (h.after ?? {})) && "capitalize",
-              )}
-            >
-              {changeText(h.before, h.after)}
-            </p>
-          )}
-        </li>
-      ))}
+      {history.map((h) => {
+        const correctionLines =
+          h.action === "payment_corrected"
+            ? paymentCorrectionLines(h.before ?? {}, h.after ?? {})
+            : [];
+        const askedByRaw = h.after?.requested_by ?? h.before?.requested_by;
+        const approvedByRaw = h.after?.approved_by;
+        const askedBy = typeof askedByRaw === "string" && askedByRaw ? askedByRaw : null;
+        const approvedBy = typeof approvedByRaw === "string" && approvedByRaw ? approvedByRaw : null;
+        return (
+          <li key={h.id} className="py-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium">{h.action_display}</p>
+              <p className="text-muted-foreground text-xs">
+                {formatDateTime(h.created_at)}
+                {h.performed_by_name ? ` · by ${h.performed_by_name}` : ""}
+              </p>
+            </div>
+            <p className="mt-0.5 text-sm">“{h.reason}”</p>
+            {h.action === "payment_corrected" ? (
+              <>
+                {correctionLines.length > 0 && (
+                  <ul className="text-muted-foreground mt-0.5 space-y-0.5 text-xs">
+                    {correctionLines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+                {(askedBy || approvedBy) && (
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    {askedBy ? `Asked by ${askedBy}` : "Asked"}
+                    {approvedBy ? ` · Approved by ${approvedBy}` : ""}
+                  </p>
+                )}
+              </>
+            ) : (
+              /* "Payment edited" (legacy) already spells out the change in its reason. */
+              h.action !== "edit_payment" &&
+              (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
+                <p
+                  className={cn(
+                    "text-muted-foreground mt-0.5 text-xs",
+                    // A Teams account is an email: keep its case.
+                    !("teams_account" in (h.after ?? {})) && "capitalize",
+                  )}
+                >
+                  {changeText(h.before, h.after)}
+                </p>
+              )
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -1226,7 +1255,7 @@ export function EnrollmentsPanel({
 /** Payments tab (live path) — every payment of the lead across its enrollments. */
 export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const rights = usePaymentCorrectionRights();
   const { rows, isLoading } = useLeadPayments(leadId);
   const { enrollments } = useLeadEnrollments(leadId);
   const [payOpen, setPayOpen] = useState(false);
@@ -1287,11 +1316,12 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                 {p.received_by_name ? ` · by ${p.received_by_name}` : ""}
               </p>
               <VoidNote payment={p} />
+              <RejectedCorrectionNote payment={p} />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <PaymentEditState payment={p} />
+              <PaymentCorrectionState payment={p} />
               <PaymentPill status={p.status} />
-              {(can("payment.manage") || editRights.any) && e && leadId != null && (
+              {(can("payment.manage") || rights.decide) && e && leadId != null && (
                 <PaymentActions
                   leadId={leadId}
                   enrollmentId={e.id}
@@ -1301,7 +1331,7 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                   receiptNumber={p.receipt_number}
                   accountId={p.account}
                   accountName={p.account_name}
-                  edit={p}
+                  correction={{ ...p, enrollment: e }}
                 />
               )}
             </div>

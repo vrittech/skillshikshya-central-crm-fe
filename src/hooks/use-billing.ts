@@ -1,7 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { globalListsService } from "@/services/global-lists.service";
-import type { ApiPaymentMethod, ApiPaymentPendingChange, ApiPaymentStatus } from "@/types/leads-api";
+import type { ApiPaymentMethod, ApiPaymentStatus } from "@/types/leads-api";
+import type {
+  ApiMyRejectedCorrection,
+  ApiPaymentLatestCorrection,
+  ApiPaymentPendingCorrection,
+} from "@/types/payment-changes";
 
 export interface PaymentRow {
   id: string;
@@ -15,13 +20,16 @@ export interface PaymentRow {
   method: string;
   accountId?: number | null;
   reference?: string;
+  notes?: string | null;
   status: string;
   receivedBy?: string;
   /** Active receipt number; null when the payment has none. */
   receiptNumber?: string | null;
   paymentMethod?: ApiPaymentMethod | null;
-  pendingChange?: ApiPaymentPendingChange | null;
-  editCount?: number;
+  pendingCorrection?: ApiPaymentPendingCorrection | null;
+  correctionCount?: number;
+  latestCorrection?: ApiPaymentLatestCorrection | null;
+  myRejectedCorrection?: ApiMyRejectedCorrection | null;
 }
 
 export interface PaymentListParams {
@@ -64,12 +72,15 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     method: p.account_name || p.payment_method || "",
     accountId: p.account ?? null,
     reference: p.transaction_reference ?? undefined,
+    notes: p.notes ?? null,
     status: p.status,
     receivedBy: p.received_by_name,
     receiptNumber: p.receipt_number,
     paymentMethod: p.payment_method,
-    pendingChange: p.pending_change ?? null,
-    editCount: p.edit_count ?? 0,
+    pendingCorrection: p.pending_correction ?? null,
+    correctionCount: p.correction_count ?? 0,
+    latestCorrection: p.latest_correction ?? null,
+    myRejectedCorrection: p.my_rejected_correction ?? null,
   }));
   const count = query.data?.count ?? 0;
   const successfulTotal = Number(summary.data?.successful_total ?? 0);

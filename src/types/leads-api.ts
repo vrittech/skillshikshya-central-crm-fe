@@ -8,6 +8,11 @@
  */
 
 import type { EnrollmentMoney, JoinType } from "@/types";
+import type {
+  ApiMyRejectedCorrection,
+  ApiPaymentLatestCorrection,
+  ApiPaymentPendingCorrection,
+} from "./payment-changes";
 
 /* ------------------------------------------------------------- config lookups */
 
@@ -588,6 +593,8 @@ export interface ApiEnrollment {
   agreed_amount: string;
   remarks: string | null;
   total_paid: string;
+  /** Sum of pending payments: promised money not yet confirmed. */
+  pending_total: string;
   /** Sums of the money entries (see ApiAdjustment). */
   extra_charges_total?: string;
   discounts_total?: string;
@@ -868,82 +875,15 @@ export interface ApiPayment {
   voided_at?: string | null;
   /** Number of the payment's active receipt; null when it has none (e.g. it was cancelled). */
   receipt_number?: string | null;
-  /** The edit waiting for approval on this payment, if any. */
-  pending_change?: ApiPaymentPendingChange | null;
-  /** How many edits were applied to it. */
-  edit_count?: number;
+  /** The correction waiting for approval on this payment, if any. */
+  pending_correction?: ApiPaymentPendingCorrection | null;
+  /** How many corrections were approved and applied to it. */
+  correction_count?: number;
+  /** The latest approved correction, shown by the Corrected marker. */
+  latest_correction?: ApiPaymentLatestCorrection | null;
+  /** The signed-in requester's latest rejected correction, if any. */
+  my_rejected_correction?: ApiMyRejectedCorrection | null;
   created_at?: string;
-}
-
-/** The fields of a payment that can be edited. */
-export interface ApiPaymentEditFields {
-  amount?: string;
-  payment_date?: string;
-  account?: number;
-  account_name?: string;
-  transaction_reference?: string | null;
-  notes?: string | null;
-}
-
-/** The edit waiting on a payment (on the payment rows). */
-export interface ApiPaymentPendingChange {
-  id: number;
-  after: ApiPaymentEditFields;
-  /** Ready-made lines, e.g. "Amount: NPR 5,000 → NPR 7,000". */
-  summary: string[];
-  reason: string;
-  requested_by: number | null;
-  requested_by_name: string | null;
-  created_at: string;
-}
-
-/** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
-export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
-
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
-
-/** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
-export interface ApiPaymentChange {
-  id: number;
-  payment: number;
-  enrollment: number;
-  lead: number;
-  lead_name: string;
-  course_name: string | null;
-  payment_amount: string;
-  payment_status: ApiPaymentStatus;
-  before: ApiPaymentEditFields;
-  after: ApiPaymentEditFields;
-  summary: string[];
-  reason: string;
-  status: ApiPaymentChangeStatus;
-  status_display: string;
-  requested_by: number | null;
-  requested_by_name: string | null;
-  decided_by: number | null;
-  decided_by_name: string | null;
-  decided_at: string | null;
-  reject_reason: string;
-  created_at: string;
-  can_decide: boolean;
-  can_cancel: boolean;
-}
-
-/** The reply to an edit: 200 applied, 202 waiting for approval. */
-export interface ApiPaymentEditResult {
-  applied: boolean;
-  change: ApiPaymentChange;
-  payment: ApiPayment;
-}
-
-export interface PaymentChangeListParams {
-  status?: ApiPaymentChangeStatus;
-  lead?: number;
-  enrollment?: number;
-  payment?: number;
-  mine?: boolean;
-  page?: number;
-  page_size?: number;
 }
 
 /** The money entries that can be added by hand. */
@@ -984,6 +924,7 @@ export type ApiHistoryAction =
   | "delete_payment"
   | "change_account"
   | "edit_payment"
+  | "payment_corrected"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -1130,6 +1071,7 @@ export interface ApiEnrollmentListRow {
   listed_fee: string;
   agreed_amount: string;
   total_paid: string;
+  pending_total: string;
   remaining_amount: string;
   is_full_paid: boolean;
   /** The agent the sale counts for, and the day of the sale. */
@@ -1152,11 +1094,14 @@ export interface ApiPaymentListRow {
   account_name?: string;
   transaction_reference: string | null;
   status: ApiPaymentStatus;
+  notes?: string | null;
   received_by?: number | null;
   received_by_name?: string;
   receipt_number?: string | null;
-  pending_change?: ApiPaymentPendingChange | null;
-  edit_count?: number;
+  pending_correction?: ApiPaymentPendingCorrection | null;
+  correction_count?: number;
+  latest_correction?: ApiPaymentLatestCorrection | null;
+  my_rejected_correction?: ApiMyRejectedCorrection | null;
 }
 
 /* ---------------------------------------------------------------- students */
