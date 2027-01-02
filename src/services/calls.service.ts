@@ -1,4 +1,6 @@
 import { api } from "@/lib/api";
+import { fileNameFrom, saveBlob } from "@/lib/download";
+import { nepalToday } from "@/lib/leads-format";
 import type { Paginated } from "@/types";
 import type { ApiCall, CallsFilters, CallsParams, CallsSummary } from "@/types/calls-api";
 
@@ -18,5 +20,10 @@ export const callsService = {
   async summary(params: CallsFilters) {
     const { data } = await api.get<CallsSummary>("/calls/summary/", { params: clean(params) });
     return data;
+  },
+  /** Downloads every call the filters pick, not just the page. */
+  async exportCsv(params: CallsFilters) {
+    const res = await api.get<Blob>("/calls/export/", { params: clean(params), responseType: "blob" });
+    saveBlob(res.data, fileNameFrom(res.headers["content-disposition"], `calls-${nepalToday()}.csv`));
   },
 };
