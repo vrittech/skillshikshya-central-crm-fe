@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   CreditCard,
+  FilePenLine,
   FileBadge,
   FileText,
   Funnel,
@@ -29,11 +30,9 @@ import {
   UserRound,
   Users,
   Video,
-  Undo2,
   Wallet,
 } from "lucide-react";
 import type { Capability } from "@/context/role";
-import { REFUND_PERMS } from "@/hooks/use-refunds";
 
 export interface NavItem {
   to: string;
@@ -44,12 +43,10 @@ export interface NavItem {
   cap?: Capability | Capability[];
   /** When set, the item is hidden unless the user has one of these Django rights (user_permissions). */
   anyPerm?: string[];
-  /** Also shown when this flag is on, whatever the rights (e.g. someone with refund cases given to them). */
-  orWhen?: NavFlag;
   /** Pages under this link that have a link of their own, so this one is not shown as open there. */
   except?: string[];
   /** A count beside the link: "tasks" = my overdue and due-today tasks. */
-  badge?: "tasks";
+  badge?: "tasks" | "payment-corrections";
 }
 
 /** The four rights on certificate templates; any one opens the page. */
@@ -60,17 +57,12 @@ export const CERTIFICATE_TEMPLATE_PERMS = [
   "course.delete_certificatetemplate",
 ];
 
-/** Things besides rights that can show a link. */
-export type NavFlag = "myRefunds";
-
-/** Whether a link shows for this user: by their rights, or a flag the link names. */
+/** Whether a link shows for this user: by their rights only. */
 export function navItemVisible(
   item: NavItem,
   canAll: (cap: Capability | Capability[]) => boolean,
   hasPerm: (codename: string) => boolean,
-  flags: Partial<Record<NavFlag, boolean>> = {},
 ) {
-  if (item.orWhen && flags[item.orWhen]) return true;
   if (item.cap && !canAll(item.cap)) return false;
   return !item.anyPerm || item.anyPerm.some(hasPerm);
 }
@@ -111,12 +103,17 @@ export const navGroups: NavGroup[] = [
     label: "Money",
     items: [
       { to: "/payments", label: "Payments", icon: CreditCard, cap: ["payment.record", "payment.view"] },
+      {
+        to: "/payment-corrections",
+        label: "Payment corrections",
+        icon: FilePenLine,
+        anyPerm: ["lead.approve_paymentchangerequest"],
+        badge: "payment-corrections",
+      },
       { to: "/invoices", label: "Invoices", icon: FileText, cap: ["payment.record", "invoices.view"] },
       { to: "/dues", label: "Dues", icon: Wallet, cap: "reports.view" },
       { to: "/batch-profit", label: "Batch profit", icon: PiggyBank, cap: "reports.view" },
       { to: "/mentors", label: "Mentors", icon: Handshake, cap: "mentors.page" },
-      // Any refund right, or cases given to me.
-      { to: "/refunds", label: "Refunds", icon: Undo2, anyPerm: REFUND_PERMS, orWhen: "myRefunds" },
     ],
   },
   {

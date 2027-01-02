@@ -25,12 +25,11 @@ import FollowUpsPage from "@/pages/follow-ups";
 import InvoicesPage from "@/pages/invoices";
 import LedgerPage from "@/pages/ledger";
 import PaymentsPage from "@/pages/payments";
+import PaymentCorrectionsPage from "@/pages/payment-corrections";
 import LeadFormPage from "@/pages/leads/lead-form";
 import { HomeRoute, LeadDetailRoute, LeadsRoute } from "@/pages/organizations/by-workspace";
 import ExpensesPage from "@/pages/expenses";
 import MentorsPage from "@/pages/mentors";
-import RefundsPage from "@/pages/refunds";
-import RefundCasePage from "@/pages/refunds/refund-case";
 import TasksPage from "@/pages/tasks";
 import MoneyPage from "@/pages/money";
 import TrainingsPage from "@/pages/trainings";
@@ -77,9 +76,6 @@ export default function App() {
           <Route path="/visits" element={<RequireCaps caps="visits.view"><VisitsPage /></RequireCaps>} />
           <Route path="/trainings" element={<RequireCaps caps="trainings.view"><TrainingsPage /></RequireCaps>} />
           <Route path="/mentors" element={<RequireCaps caps="mentors.page"><MentorsPage /></RequireCaps>} />
-          {/* No rights guard: the person a case is given to sees it without a refund right; the server filters. */}
-          <Route path="/refunds" element={<RefundsPage />} />
-          <Route path="/refunds/:id" element={<RefundCasePage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/expenses" element={<RequireCaps caps="expenses.view"><ExpensesPage /></RequireCaps>} />
           <Route path="/money" element={<RequireCaps caps="trainings.view"><MoneyPage /></RequireCaps>} />
@@ -94,6 +90,7 @@ export default function App() {
           <Route path="/enrollments" element={<Navigate to="/students" replace />} />
           <Route path="/enrollments/:id" element={<RequireCaps caps="leads.view"><OpenEnrollment /></RequireCaps>} />
           <Route path="/payments" element={<RequireCaps caps="payment.view"><PaymentsPage /></RequireCaps>} />
+          <Route path="/payment-corrections" element={<PaymentCorrectionsPage />} />
           <Route path="/invoices" element={<RequireCaps caps="invoices.view"><InvoicesPage /></RequireCaps>} />
           <Route path="/dues" element={<RequireCaps caps="reports.view"><DuesPage /></RequireCaps>} />
           <Route path="/batch-profit" element={<RequireCaps caps="reports.view"><BatchProfitPage /></RequireCaps>} />

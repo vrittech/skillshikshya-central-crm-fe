@@ -1,4 +1,4 @@
-import { formatDate, formatNPR } from "@/lib/leads-format";
+import { formatDate, formatDateTime, formatNPR } from "@/lib/leads-format";
 import type { ApiDuePart } from "@/types/leads-api";
 
 function label(s: string) {
@@ -6,7 +6,12 @@ function label(s: string) {
 }
 
 /** History keys shown under another name. */
-const KEY_NAMES: Record<string, string> = { agent: "Counselor" };
+const KEY_NAMES: Record<string, string> = {
+  agent: "Counselor",
+  payment_date: "Date",
+  transaction_reference: "Reference",
+  account_name: "Account",
+};
 
 /** "status: active → cancelled · amount: 10000.00" — unchanged values are shown once. */
 export function changeText(before: Record<string, unknown>, after: Record<string, unknown>) {
@@ -14,7 +19,9 @@ export function changeText(before: Record<string, unknown>, after: Record<string
   const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter(
     (k) => !k.endsWith("_id"),
   );
-  const show = (v: unknown) => {
+  const show = (v: unknown, key?: string) => {
+    if (key === "amount" && v != null && v !== "") return formatNPR(Number(v));
+    if (key === "payment_date" && typeof v === "string" && v) return formatDateTime(v);
     if (Array.isArray(v)) {
       if (!v.length) return "—";
       return (v as ApiDuePart[])
@@ -28,9 +35,9 @@ export function changeText(before: Record<string, unknown>, after: Record<string
   const name = (k: string) => KEY_NAMES[k] ?? label(k).replace(/^./, (c) => c.toUpperCase());
   return keys
     .map((k) =>
-      show(before?.[k]) === show(after?.[k])
-        ? `${name(k)}: ${show(after?.[k])}`
-        : `${name(k)}: ${show(before?.[k])} → ${show(after?.[k])}`,
+      show(before?.[k], k) === show(after?.[k], k)
+        ? `${name(k)}: ${show(after?.[k], k)}`
+        : `${name(k)}: ${show(before?.[k], k)} → ${show(after?.[k], k)}`,
     )
     .join(" · ");
 }
