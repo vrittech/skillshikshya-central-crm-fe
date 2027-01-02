@@ -69,15 +69,16 @@ export function ReasonDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={pending}>
             Back
           </Button>
           <Button
             variant={destructive ? "destructive" : "brand"}
+            loading={pending}
             disabled={!trimmed || pending || confirmDisabled}
             onClick={() => onConfirm(trimmed)}
           >
-            {pending ? "Saving…" : confirmLabel}
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

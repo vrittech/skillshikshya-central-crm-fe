@@ -25,6 +25,7 @@ import FollowUpsPage from "@/pages/follow-ups";
 import InvoicesPage from "@/pages/invoices";
 import LedgerPage from "@/pages/ledger";
 import PaymentsPage from "@/pages/payments";
+import PaymentChangesPage from "@/pages/payment-changes";
 import LeadFormPage from "@/pages/leads/lead-form";
 import { HomeRoute, LeadDetailRoute, LeadsRoute } from "@/pages/organizations/by-workspace";
 import ExpensesPage from "@/pages/expenses";
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="/enrollments" element={<Navigate to="/students" replace />} />
           <Route path="/enrollments/:id" element={<RequireCaps caps="leads.view"><OpenEnrollment /></RequireCaps>} />
           <Route path="/payments" element={<RequireCaps caps="payment.view"><PaymentsPage /></RequireCaps>} />
+          <Route path="/payment-changes" element={<PaymentChangesPage />} />
           <Route path="/invoices" element={<RequireCaps caps="invoices.view"><InvoicesPage /></RequireCaps>} />
           <Route path="/dues" element={<RequireCaps caps="reports.view"><DuesPage /></RequireCaps>} />
           <Route path="/batch-profit" element={<RequireCaps caps="reports.view"><BatchProfitPage /></RequireCaps>} />

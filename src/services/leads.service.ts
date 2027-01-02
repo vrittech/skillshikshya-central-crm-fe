@@ -22,7 +22,6 @@ import type {
   ApiLeadPayload,
   ApiPayment,
   ApiPaymentChangePayload,
-  ApiPaymentChangeRequest,
   ApiPaymentPayload,
   ApiSeatAction,
   ApiSeatActionBody,
@@ -51,6 +50,7 @@ import type {
   ApiRepeatBody,
 } from "@/types/leads-api";
 import type { JoinType } from "@/types";
+import type { PaymentChangeRequest } from "@/types/payment-changes";
 import type { ApiInvoice } from "@/types/invoices";
 
 /** Query params accepted by GET /api/leads/ (see be-mds/lead_app_lead_api_guide.md). */
@@ -485,7 +485,7 @@ export const leadsService = {
     id: number,
     payload: ApiPaymentChangePayload,
   ) {
-    const { data } = await api.post<ApiPaymentChangeRequest>(
+    const { data } = await api.post<PaymentChangeRequest>(
       `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/request-change/`,
       payload,
     );

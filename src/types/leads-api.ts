@@ -8,6 +8,7 @@
  */
 
 import type { EnrollmentMoney, JoinType } from "@/types";
+import type { PaymentChangeRequest, PaymentChangeSummary } from "@/types/payment-changes";
 
 /* ------------------------------------------------------------- config lookups */
 
@@ -869,6 +870,12 @@ export interface ApiPayment {
   receipt_number?: string | null;
   /** Id of the waiting correction request, or null. */
   pending_change?: number | null;
+  /** Who asked for the waiting correction (for Withdraw). */
+  pending_change_by?: number | null;
+  /** Newest approved correction on this payment, for the Corrected marker. */
+  latest_correction?: PaymentChangeSummary | null;
+  /** The signed-in user's own rejected correction and its reason. */
+  my_rejected_change?: PaymentChangeSummary | null;
   created_at?: string;
 }
 
@@ -958,25 +965,7 @@ export interface ApiPaymentChangePayload {
 }
 
 /** A payment correction request, as POST .../request-change/ returns it. */
-export interface ApiPaymentChangeRequest {
-  id: number;
-  enrollment: number;
-  payment: number;
-  changes: Partial<
-    Pick<ApiPaymentChangePayload, "amount" | "payment_date" | "account" | "transaction_reference" | "notes">
-  >;
-  snapshot: Record<string, unknown>;
-  reason: string;
-  status: "pending" | "approved" | "rejected" | "outdated";
-  status_display: string;
-  requested_by: number;
-  requested_by_name: string | null;
-  decided_by: number | null;
-  decided_by_name: string | null;
-  decided_at: string | null;
-  reject_reason: string | null;
-  created_at: string;
-}
+export type ApiPaymentChangeRequest = PaymentChangeRequest;
 
 /** Query params for GET /api/leads/{lead}/enrollments/{id}/payments/. */
 export interface PaymentListParams {
@@ -1114,6 +1103,9 @@ export interface ApiPaymentListRow {
   received_by_name?: string;
   receipt_number?: string | null;
   pending_change?: number | null;
+  pending_change_by?: number | null;
+  latest_correction?: PaymentChangeSummary | null;
+  my_rejected_change?: PaymentChangeSummary | null;
 }
 
 /* ---------------------------------------------------------------- students */
