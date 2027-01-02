@@ -5,12 +5,12 @@ import { apiErrorMessage } from "@/lib/api";
 import { paymentChangesService } from "@/services/payment-changes.service";
 import type { ApiPaymentEditBody, ApiPaymentPendingChange, PaymentChangeListParams } from "@/types/leads-api";
 
-/** Who may edit a payment: at once (Payment: Edit), or by asking (Payment edits: Ask for an edit). */
+/** Payment editors request corrections; a separate right approves or rejects them. */
 export function usePaymentEditRights() {
   const { hasPerm } = useAuth();
-  const direct = hasPerm("lead.change_payment");
-  const ask = hasPerm("lead.add_paymentchange");
-  return { direct, ask, any: direct || ask };
+  const request = hasPerm("lead.change_payment");
+  const approve = hasPerm("lead.approve_paymentchangerequest");
+  return { request, approve };
 }
 
 /** Pending and successful payments can be edited, one edit at a time. */
@@ -49,7 +49,7 @@ export function useEditPayment() {
   });
 }
 
-/** Approve, reject (optional reason) or cancel a waiting edit. */
+/** Approve, reject with a reason, or cancel a waiting correction. */
 export function useDecidePaymentChange() {
   const qc = useQueryClient();
   return useMutation({
@@ -59,7 +59,12 @@ export function useDecidePaymentChange() {
         : v.action === "reject"
           ? paymentChangesService.reject(v.id, v.reason)
           : paymentChangesService.cancel(v.id),
-    onSuccess: (_d, v) => {
+    onSuccess: (data, v) => {
+      if (data.status === "outdated") {
+        toast.warning("Correction is outdated", { description: data.reject_reason });
+        refreshMoney(qc);
+        return;
+      }
       toast.success(v.action === "approve" ? "Edit approved" : v.action === "reject" ? "Edit rejected" : "Edit cancelled");
       refreshMoney(qc);
     },

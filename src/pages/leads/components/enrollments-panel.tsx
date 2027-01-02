@@ -253,27 +253,54 @@ function StatusPill({ status }: { status: ApiEnrollmentStatus }) {
   );
 }
 
-function PaymentPill({ status }: { status: ApiPaymentStatus }) {
+/** Full payment context stays in a dialog so long notes do not crowd the enrollment. */
+function PaymentDetailsPill({ payment: p }: { payment: ApiPayment }) {
+  const [open, setOpen] = useState(false);
   return (
-    <span
-      className={cn(
-        "rounded-full px-2.5 py-0.5 text-xs font-medium capitalize",
-        PAYMENT_TONE[status] ?? "bg-muted text-muted-foreground",
-      )}
-    >
-      {status}
-    </span>
+    <>
+      <button
+        type="button"
+        className={cn(
+          "cursor-pointer rounded-full px-2.5 py-0.5 text-xs font-medium capitalize focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          PAYMENT_TONE[p.status] ?? "bg-muted text-muted-foreground",
+        )}
+        aria-label={`View ${p.status} payment details`}
+        title="View payment details"
+        onClick={() => setOpen(true)}
+      >
+        {p.status}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Payment details</DialogTitle>
+            <DialogDescription>{formatNPR(Number(p.amount))} · {p.status}</DialogDescription>
+          </DialogHeader>
+          <dl className="grid min-w-0 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <PaymentDetail label="Date" value={formatDateTime(p.payment_date)} />
+            <PaymentDetail label="Account" value={p.account_name || label(p.payment_method ?? "")} />
+            <PaymentDetail label="Reference" value={p.transaction_reference || "No reference"} />
+            <PaymentDetail label="Received by" value={p.received_by_name || "—"} />
+            {p.voided_at && <PaymentDetail label="Voided on" value={formatDateTime(p.voided_at)} />}
+            {p.voided_by_name && <PaymentDetail label="Voided by" value={p.voided_by_name} />}
+            {p.notes && <PaymentDetail label="Notes" value={p.notes} long />}
+            {p.void_reason && <PaymentDetail label="Void reason" value={p.void_reason} long />}
+          </dl>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
-/** Why and by whom a payment was voided. */
-function VoidNote({ payment: p }: { payment: ApiPayment }) {
-  if (p.status !== "voided" || !p.void_reason) return null;
+function PaymentDetail({ label: title, value, long = false }: { label: string; value: string; long?: boolean }) {
   return (
-    <p className="text-muted-foreground mt-0.5 text-xs">
-      Voided{p.voided_by_name ? ` by ${p.voided_by_name}` : ""}
-      {p.voided_at ? ` on ${formatDateTime(p.voided_at)}` : ""}: “{p.void_reason}”
-    </p>
+    <div className={cn("min-w-0", long && "sm:col-span-2")}>
+      <dt className="text-muted-foreground text-xs font-medium">{title}</dt>
+      <dd className={cn(
+        "mt-1 min-w-0 text-sm [overflow-wrap:anywhere]",
+        long && "max-h-36 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2",
+      )}>{value}</dd>
+    </div>
   );
 }
 
@@ -310,13 +337,11 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
               {p.transaction_reference || "no ref"}
               {p.received_by_name ? ` · by ${p.received_by_name}` : ""}
             </p>
-            {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
-            <VoidNote payment={p} />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <PaymentEditState payment={p} />
-            <PaymentPill status={p.status} />
-            {(can("payment.manage") || editRights.any) && leadId != null && (
+            <PaymentDetailsPill payment={p} />
+            {(can("payment.manage") || editRights.request) && leadId != null && (
               <PaymentActions
                 leadId={leadId}
                 enrollmentId={enrollment.id}
@@ -1286,12 +1311,11 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                 {p.transaction_reference || "no ref"}
                 {p.received_by_name ? ` · by ${p.received_by_name}` : ""}
               </p>
-              <VoidNote payment={p} />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <PaymentEditState payment={p} />
-              <PaymentPill status={p.status} />
-              {(can("payment.manage") || editRights.any) && e && leadId != null && (
+              <PaymentDetailsPill payment={p} />
+              {(can("payment.manage") || editRights.request) && e && leadId != null && (
                 <PaymentActions
                   leadId={leadId}
                   enrollmentId={e.id}

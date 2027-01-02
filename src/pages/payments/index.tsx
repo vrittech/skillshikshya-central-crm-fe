@@ -48,16 +48,17 @@ export default function PaymentsPage() {
   const [pageSize, setPageSize] = useState(25);
   const [payOpen, setPayOpen] = useState(false);
   const editRights = usePaymentEditRights();
-  // The row buttons: Payment: Edit, or the right to ask for an edit.
-  const canEdit = can("payment.manage") || editRights.any;
+  // Payment editors can request corrections. Approvers get the inbox.
+  const canEdit = can("payment.manage") || editRights.request;
   // Tabs: every payment, the edits waiting for my approval, the edits I asked for.
   const [params, setParams] = useSearchParams();
   const tabs = [
     "all",
-    ...(editRights.direct ? ["approve"] : []),
-    ...(editRights.ask ? ["mine"] : []),
+    ...(editRights.approve ? ["corrections"] : []),
+    ...(editRights.request ? ["mine"] : []),
   ];
-  const tab = tabs.includes(params.get("tab") ?? "") ? (params.get("tab") as string) : "all";
+  const requestedTab = params.get("tab") ?? "";
+  const tab = requestedTab === "corrections" || tabs.includes(requestedTab) ? requestedTab : "all";
   const setTab = (v: string) =>
     setParams(
       (prev) => {
@@ -68,7 +69,7 @@ export default function PaymentsPage() {
       },
       { replace: true },
     );
-  const waitingQ = usePaymentChanges({ status: "pending", page_size: 1 }, editRights.direct);
+  const waitingQ = usePaymentChanges({ status: "pending", page_size: 1 }, editRights.approve);
   const waiting = waitingQ.data?.count ?? 0;
   // Successful total for the filters across every page, not just this one.
   const { rows, count, successfulTotal, isLoading } = usePayments({
@@ -92,9 +93,9 @@ export default function PaymentsPage() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="all">All payments</TabsTrigger>
-            {editRights.direct && (
-              <TabsTrigger value="approve">
-                Edits to approve
+            {editRights.approve && (
+              <TabsTrigger value="corrections">
+                Payment corrections
                 {waiting > 0 && (
                   <Badge variant="brand" className="ml-1 px-1.5 py-0 text-[10px]">
                     {waiting}
@@ -102,12 +103,15 @@ export default function PaymentsPage() {
                 )}
               </TabsTrigger>
             )}
-            {editRights.ask && <TabsTrigger value="mine">My edit requests</TabsTrigger>}
+            {editRights.request && <TabsTrigger value="mine">My edit requests</TabsTrigger>}
           </TabsList>
         </Tabs>
       )}
 
-      {tab === "approve" && <PaymentChangesTable mode="approve" />}
+      {tab === "corrections" && editRights.approve && <PaymentChangesTable mode="approve" />}
+      {params.get("tab") === "corrections" && !editRights.approve && (
+        <p className="text-muted-foreground">You don’t have access to the correction approval inbox.</p>
+      )}
       {tab === "mine" && <PaymentChangesTable mode="mine" />}
 
       {tab === "all" && (
@@ -235,7 +239,7 @@ export default function PaymentsPage() {
                       {/* Its buttons and dialogs don't open the lead. */}
                       <span className="contents" onClick={(e) => e.stopPropagation()}>
                         <PaymentEditState
-                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount }}
+                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount, latest_rejection: p.latestRejection }}
                         />
                       </span>
                     </div>
@@ -263,6 +267,7 @@ export default function PaymentsPage() {
                               payment_method: p.paymentMethod,
                               pending_change: p.pendingChange,
                               edit_count: p.editCount,
+                              latest_rejection: p.latestRejection,
                             }}
                           />
                         </div>

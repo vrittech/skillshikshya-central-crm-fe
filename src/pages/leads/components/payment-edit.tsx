@@ -25,7 +25,6 @@ import {
   useDecidePaymentChange,
   useEditPayment,
   usePaymentChanges,
-  usePaymentEditRights,
 } from "@/hooks/use-payment-changes";
 import { apiErrorMessage, fieldErrorsOf } from "@/lib/api";
 import { formatDateTime, formatDateToNepalIso, formatNPR, toNepalIso } from "@/lib/leads-format";
@@ -54,6 +53,7 @@ export interface EditablePayment {
   payment_method?: ApiPaymentMethod | null;
   pending_change?: ApiPaymentPendingChange | null;
   edit_count?: number;
+  latest_rejection?: { id: number; reason: string } | null;
 }
 
 const amountText = (v: string | number) => String(Number(v));
@@ -61,9 +61,8 @@ const amountText = (v: string | number) => String(Number(v));
 const localTime = (iso: string) => (iso ? formatDateToNepalIso(new Date(iso)).slice(0, 16) : "");
 
 /**
- * Edit a payment's amount, date, account, reference or note, with a reason.
- * With Payment: Edit it is applied at once; with only the ask right it waits
- * for someone who can edit payments to approve it.
+ * Request a correction to a payment's amount, date, account, reference or note.
+ * A different user with the approval right must decide it.
  */
 export function PaymentEditDialog({
   open,
@@ -82,7 +81,6 @@ export function PaymentEditDialog({
 }
 
 function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: () => void }) {
-  const { direct } = usePaymentEditRights();
   const edit = useEditPayment();
   // A Fonepay payment keeps its amount and account.
   const online = p.payment_method === "fonepay";
@@ -117,9 +115,8 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
   const changed = Object.keys(body).length > 0;
   const amountBad = amount.trim() === "" || !(Number(amount) > 0);
   const newReceipt =
-    direct &&
     p.status === "successful" &&
-    (body.amount != null || body.payment_date != null || body.account != null || body.transaction_reference != null);
+    (body.amount != null || body.payment_date != null);
 
   const clear = (key: string) => setErrors((e) => ({ ...e, [key]: "" }));
 
@@ -147,11 +144,11 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{direct ? "Edit payment" : "Ask for an edit"}</DialogTitle>
+        <DialogTitle>Request correction</DialogTitle>
         <DialogDescription>
           {formatNPR(Number(p.amount))}
           {p.account_name ? ` · ${p.account_name}` : ""} · {formatDateTime(p.payment_date)}
-          {!direct && " · Applied once someone who can edit payments approves it."}
+          {" · A different person must approve this correction."}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 py-2 sm:grid-cols-2">
@@ -256,9 +253,10 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
           />
           {errors.reason && <p className="text-destructive text-xs">{errors.reason}</p>}
         </div>
+        {!changed && <p className="text-muted-foreground text-xs sm:col-span-2">Change at least one value to request a correction.</p>}
         {newReceipt && (
           <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 sm:col-span-2">
-            The receipt will be cancelled and a new one sent to the student.
+            The current receipt will be cancelled and a replacement created after approval.
           </p>
         )}
       </div>
@@ -272,14 +270,14 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
           disabled={edit.isPending || !changed || amountBad || !reason.trim()}
           onClick={submit}
         >
-          {direct ? "Save changes" : "Send for approval"}
+          Send for approval
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-/** Reject a waiting edit, with an optional reason for the person who asked. */
+/** Reject a waiting edit with a reason for the person who asked. */
 export function RejectEditDialog({
   open,
   onClose,
@@ -304,7 +302,7 @@ export function RejectEditDialog({
           <DialogDescription>{summary.join("; ")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 py-2">
-          <Label htmlFor="reject-edit-reason">Reason (optional)</Label>
+          <Label htmlFor="reject-edit-reason" required>Reason</Label>
           <Textarea
             id="reject-edit-reason"
             rows={2}
@@ -320,7 +318,7 @@ export function RejectEditDialog({
           <Button
             variant="destructive"
             loading={decide.isPending}
-            disabled={decide.isPending}
+            disabled={decide.isPending || !reason.trim()}
             onClick={() =>
               decide.mutate({ id: changeId, action: "reject", reason: reason.trim() }, { onSuccess: onClose })
             }
@@ -397,14 +395,14 @@ export function EditDecisionMenu({
 }
 
 /**
- * Beside a payment: "Edit waiting" (what and who; Approve / Reject / Cancel
+ * Beside a payment: "Correction waiting" (what and who; Approve / Reject / Cancel
  * are in the row's "…" menu) and "Edited" (its applied edits, on click).
  */
-export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment, "id" | "pending_change" | "edit_count"> }) {
+export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment, "id" | "pending_change" | "edit_count" | "latest_rejection"> }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const pc = p.pending_change;
   const edits = p.edit_count ?? 0;
-  if (!pc && edits === 0) return null;
+  if (!pc && edits === 0 && !p.latest_rejection) return null;
   return (
     <>
       {pc && (
@@ -412,7 +410,7 @@ export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment
           <Tooltip>
             <TooltipTrigger asChild>
               <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700">
-                <Hourglass className="size-3" /> Edit waiting
+                <Hourglass className="size-3" /> Correction waiting
               </Badge>
             </TooltipTrigger>
             <TooltipContent className="max-w-xs">
@@ -426,10 +424,15 @@ export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment
           </Tooltip>
         </>
       )}
+      {p.latest_rejection && (
+        <button type="button" onClick={() => setHistoryOpen(true)} title={p.latest_rejection.reason || "Correction rejected"}>
+          <Badge variant="secondary" className="bg-destructive/10 text-destructive cursor-pointer">Correction rejected</Badge>
+        </button>
+      )}
       {edits > 0 && (
         <button type="button" onClick={() => setHistoryOpen(true)} title="See its edits">
           <Badge variant="secondary" className="hover:bg-muted cursor-pointer">
-            <History className="size-3" /> Edited{edits > 1 ? ` ×${edits}` : ""}
+            <History className="size-3" /> Corrected{edits > 1 ? ` ×${edits}` : ""}
           </Badge>
         </button>
       )}
@@ -443,12 +446,19 @@ const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
   approved: "bg-emerald-500/15 text-emerald-700",
   rejected: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
+  outdated: "bg-muted text-muted-foreground",
 };
 
-export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
+export function ChangeStatusBadge({
+  change,
+  className,
+}: {
+  change: Pick<ApiPaymentChange, "status" | "status_display">;
+  className?: string;
+}) {
   return (
-    <Badge variant="secondary" className={CHANGE_TONE[change.status]}>
-      {change.status_display}
+    <Badge variant="secondary" className={`${CHANGE_TONE[change.status]} ${className ?? ""}`}>
+      {change.status === "pending" ? "Waiting" : change.status_display}
     </Badge>
   );
 }
@@ -469,7 +479,7 @@ export function PaymentEditsDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edits of this payment</DialogTitle>
+          <DialogTitle>Correction history</DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <Skeleton className="h-20 w-full" />
@@ -492,9 +502,10 @@ export function PaymentEditsDialog({
                   </p>
                 ))}
                 <p className="text-muted-foreground text-xs">“{c.reason}”</p>
-                {c.decided_by_name && c.status !== "pending" && (
+                {(c.decided_by_name || c.reject_reason || c.decided_at) && c.status !== "pending" && (
                   <p className="text-muted-foreground text-xs">
-                    {c.status_display} by {c.decided_by_name}
+                    {c.status_display}
+                    {c.decided_by_name ? ` by ${c.decided_by_name}` : ""}
                     {c.decided_at ? `, ${formatDateTime(c.decided_at)}` : ""}
                     {c.reject_reason ? `: “${c.reject_reason}”` : ""}
                   </p>

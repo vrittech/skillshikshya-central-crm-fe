@@ -22,6 +22,7 @@ export interface PaymentRow {
   paymentMethod?: ApiPaymentMethod | null;
   pendingChange?: ApiPaymentPendingChange | null;
   editCount?: number;
+  latestRejection?: { id: number; reason: string } | null;
 }
 
 export interface PaymentListParams {
@@ -70,6 +71,7 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     paymentMethod: p.payment_method,
     pendingChange: p.pending_change ?? null,
     editCount: p.edit_count ?? 0,
+    latestRejection: p.latest_rejection,
   }));
   const count = query.data?.count ?? 0;
   const successfulTotal = Number(summary.data?.successful_total ?? 0);
