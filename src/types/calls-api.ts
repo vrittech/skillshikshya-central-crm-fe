@@ -31,6 +31,7 @@ export interface CallsFilters {
   /** Whole days, YYYY-MM-DD. */
   date_from?: string;
   date_to?: string;
+  ordering?: "call_timestamp" | "-call_timestamp" | "duration_seconds" | "-duration_seconds";
 }
 
 export interface CallsParams extends CallsFilters {
@@ -46,4 +47,11 @@ export interface CallsSummary {
   average_seconds: number;
   inbound: number;
   outbound: number;
+  whatsapp: number;
+  connected: number;
+  /** 0–100. */
+  connect_rate: number;
+  /** Nepal days that had calls. */
+  per_day: { date: string; calls: number }[];
+  top_callers: { caller: string; calls: number }[];
 }

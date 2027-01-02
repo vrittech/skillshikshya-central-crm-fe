@@ -18,6 +18,7 @@ import { useCourses } from "@/hooks/use-courses";
 import { useLeadOptions } from "@/hooks/use-lead-options";
 import { useApiLead } from "@/hooks/use-leads";
 import type { ApiLead, ApiLeadAction } from "@/types/leads-api";
+import { apiErrorMessage } from "@/lib/api";
 import { parseCallTime } from "@/lib/call-time";
 import { followUpIso, formatPhone, splitFollowUp } from "@/lib/leads-format";
 import { sameNumber } from "@/lib/phone";
@@ -222,7 +223,11 @@ function LogCallForm({
   }
   const noFollowUp = action?.kind === "not_interested";
 
+  // The server's refusal of the length (no minutes left), shown on the field.
+  const [durationError, setDurationError] = useState<string | null>(null);
+
   async function submit() {
+    setDurationError(null);
     let draft: CallDraft = call;
     if (wantsBatch) {
       const problems = nextBatchProblems(nextBatch);
@@ -237,7 +242,12 @@ function LogCallForm({
       };
     }
     if (switchTo) draft = { ...draft, switchCourse: switchTo.id };
-    if (!(await logCall.log(draft, (e) => setNextBatchErrors(nextBatchErrorsOf(e))))) return;
+    const failed = (e: unknown) => {
+      setNextBatchErrors(nextBatchErrorsOf(e));
+      const message = apiErrorMessage(e);
+      if (/call minutes|duration/i.test(message)) setDurationError(message);
+    };
+    if (!(await logCall.log(draft, failed))) return;
     const convert = action?.kind === "enrolled" && (can("enrollment.create") || can("enrollment.manage"));
     if (convert && target?.apiId != null) onEnroll({ apiId: target.apiId, name: lead?.fullName });
     onClose();
@@ -378,7 +388,14 @@ function LogCallForm({
             onBusyChange={setRecording}
             disabled={saving}
           />
-          <DurationField value={call.duration} onChange={(v) => set("duration", v)} />
+          <DurationField
+            value={call.duration}
+            error={durationError}
+            onChange={(v) => {
+              set("duration", v);
+              setDurationError(null);
+            }}
+          />
         </div>
 
         <div className="grid content-start gap-4">
