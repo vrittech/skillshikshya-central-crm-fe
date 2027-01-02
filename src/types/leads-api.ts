@@ -588,6 +588,7 @@ export interface ApiEnrollment {
   agreed_amount: string;
   remarks: string | null;
   total_paid: string;
+  pending_total: string;
   /** Sums of the money entries (see ApiAdjustment). */
   extra_charges_total?: string;
   discounts_total?: string;
@@ -872,6 +873,7 @@ export interface ApiPayment {
   pending_change?: ApiPaymentPendingChange | null;
   /** How many edits were applied to it. */
   edit_count?: number;
+  latest_rejection?: { id: number; reason: string } | null;
   created_at?: string;
 }
 
@@ -900,7 +902,7 @@ export interface ApiPaymentPendingChange {
 /** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
 export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
 
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled" | "outdated";
 
 /** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
 export interface ApiPaymentChange {
@@ -1157,6 +1159,7 @@ export interface ApiPaymentListRow {
   receipt_number?: string | null;
   pending_change?: ApiPaymentPendingChange | null;
   edit_count?: number;
+  latest_rejection?: { id: number; reason: string } | null;
 }
 
 /* ---------------------------------------------------------------- students */

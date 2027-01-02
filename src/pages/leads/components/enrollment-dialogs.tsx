@@ -344,7 +344,9 @@ function PaymentForm({
   // Money comes in on an enrollment that is still open.
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
-  const left = target ? Number(target.remaining_amount) : null;
+  const remaining = target ? Number(target.remaining_amount) : null;
+  const pending = target ? Number(target.pending_total ?? 0) : 0;
+  const left = remaining != null ? round(remaining - pending) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -494,21 +496,19 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={saving || (left != null && left <= 0)}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
                 }}
               />
-              {amountError || serverErrors.amount ? (
-                <FieldError>{amountError || serverErrors.amount}</FieldError>
-              ) : (
-                left != null && (
-                  <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
-                  </p>
-                )
+              {left != null && (
+                <p className="text-muted-foreground text-xs">
+                  Remaining {formatNPR(remaining ?? 0)} · Pending {formatNPR(pending)} · Available now {formatNPR(Math.max(left, 0))}
+                  {hasDiscount && leftAfter != null && <> · After discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                </p>
               )}
+              <FieldError>{amountError || serverErrors.amount}</FieldError>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="payment-reference">Reference</Label>

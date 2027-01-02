@@ -69,7 +69,7 @@ export function PaymentActions({
   const editable: EditablePayment | null = edit
     ? { ...edit, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }
     : null;
-  const showEdit = !!editable && rights.any && canEditPayment(editable);
+  const showEdit = !!editable && rights.request && canEditPayment(editable);
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { user, hasPerm } = useAuth();
@@ -88,14 +88,14 @@ export function PaymentActions({
   const decideEdit = useDecidePaymentChange();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [editsOpen, setEditsOpen] = useState(false);
-  const canDecideEdit = !!pc && rights.direct;
+  const canDecideEdit = !!pc && rights.approve && pc.requested_by !== user?.id;
   const canCancelEdit = !!pc && pc.requested_by != null && pc.requested_by === user?.id;
 
   // Everything sits in one "…" menu, in this order.
   const main = [
     showEdit && (
       <DropdownMenuItem key="edit" onSelect={() => setEditOpen(true)}>
-        <Pencil /> {rights.direct ? "Edit payment" : "Ask for an edit"}
+        <Pencil /> Request correction
       </DropdownMenuItem>
     ),
     canDecideEdit && (
