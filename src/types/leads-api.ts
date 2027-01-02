@@ -274,9 +274,6 @@ export type ApiCallDirection = "inbound" | "outbound" | "whatsapp";
 export interface ApiLeadCall {
   id: number;
   lead: number;
-  /** A call logged on a refund case: its id, and who was called. */
-  refund_case?: number | null;
-  contact?: "student" | "parent" | "other";
   call_timestamp: string;
   direction: ApiCallDirection;
   /** User FK id of who made the call (backend requires it). */
@@ -595,6 +592,8 @@ export interface ApiEnrollment {
   refunds_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
+  /** Sum of pending payments; remaining_amount does not subtract these. */
+  pending_total?: string;
   is_full_paid: boolean;
   /** The agent the sale counts for. Fixed at confirm; then only Change agent moves it. */
   sold_by?: number | null;
@@ -868,76 +867,90 @@ export interface ApiPayment {
   voided_at?: string | null;
   /** Number of the payment's active receipt; null when it has none (e.g. it was cancelled). */
   receipt_number?: string | null;
-  /** The edit waiting for approval on this payment, if any. */
+  /** A correction is waiting for approval on this payment. */
+  correction_waiting?: boolean;
+  pending_correction?: ApiPaymentCorrectionRequest | null;
+  latest_correction?: ApiPaymentCorrectionRequest | null;
+  corrected?: boolean;
+  correction_count?: number;
+  /** Legacy names from the earlier payment-edit flow. */
   pending_change?: ApiPaymentPendingChange | null;
-  /** How many edits were applied to it. */
   edit_count?: number;
   created_at?: string;
 }
 
-/** The fields of a payment that can be edited. */
-export interface ApiPaymentEditFields {
+/** The fields of a payment that can be corrected. */
+export interface ApiPaymentCorrectionFields {
   amount?: string;
   payment_date?: string;
-  account?: number;
-  account_name?: string;
+  account?: number | null;
+  account_name?: string | null;
   transaction_reference?: string | null;
   notes?: string | null;
 }
 
-/** The edit waiting on a payment (on the payment rows). */
+/** Backwards-compatible name for the correction fields. */
+export type ApiPaymentEditFields = ApiPaymentCorrectionFields;
+
+/** The correction waiting on a payment (embedded on payment rows when available). */
 export interface ApiPaymentPendingChange {
   id: number;
-  after: ApiPaymentEditFields;
-  /** Ready-made lines, e.g. "Amount: NPR 5,000 → NPR 7,000". */
-  summary: string[];
+  before?: ApiPaymentCorrectionFields;
+  after: ApiPaymentCorrectionFields;
+  summary?: string[];
   reason: string;
   requested_by: number | null;
   requested_by_name: string | null;
   created_at: string;
 }
 
-/** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
-export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
+/** POST …/payments/{id}/request-correction/: the full proposed payment, plus the reason. */
+export interface ApiPaymentCorrectionBody {
+  amount: string;
+  payment_date: string;
+  account: number | null;
+  transaction_reference: string;
+  notes?: string;
+  reason: string;
+}
 
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type ApiPaymentCorrectionStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "outdated"
+  | "withdrawn";
 
-/** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
-export interface ApiPaymentChange {
+/** One payment correction request — GET /api/payment-change-requests/. */
+export interface ApiPaymentCorrectionRequest {
   id: number;
   payment: number;
   enrollment: number;
   lead: number;
-  lead_name: string;
-  course_name: string | null;
-  payment_amount: string;
-  payment_status: ApiPaymentStatus;
-  before: ApiPaymentEditFields;
-  after: ApiPaymentEditFields;
-  summary: string[];
+  lead_name?: string;
+  student_name?: string;
+  course_name?: string | null;
+  payment_amount?: string;
+  payment_status?: ApiPaymentStatus;
+  before: ApiPaymentCorrectionFields;
+  after: ApiPaymentCorrectionFields;
+  summary?: string[];
   reason: string;
-  status: ApiPaymentChangeStatus;
-  status_display: string;
+  status: ApiPaymentCorrectionStatus;
+  status_display?: string;
   requested_by: number | null;
   requested_by_name: string | null;
-  decided_by: number | null;
-  decided_by_name: string | null;
-  decided_at: string | null;
-  reject_reason: string;
+  decided_by?: number | null;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
+  reject_reason?: string;
   created_at: string;
-  can_decide: boolean;
-  can_cancel: boolean;
+  can_decide?: boolean;
+  can_withdraw?: boolean;
 }
 
-/** The reply to an edit: 200 applied, 202 waiting for approval. */
-export interface ApiPaymentEditResult {
-  applied: boolean;
-  change: ApiPaymentChange;
-  payment: ApiPayment;
-}
-
-export interface PaymentChangeListParams {
-  status?: ApiPaymentChangeStatus;
+export interface PaymentCorrectionListParams {
+  status?: ApiPaymentCorrectionStatus;
   lead?: number;
   enrollment?: number;
   payment?: number;
@@ -984,6 +997,7 @@ export type ApiHistoryAction =
   | "delete_payment"
   | "change_account"
   | "edit_payment"
+  | "correct_payment"
   | "cancel_invoice"
   | "change_due_dates"
   | "give_licence"
@@ -1131,6 +1145,7 @@ export interface ApiEnrollmentListRow {
   agreed_amount: string;
   total_paid: string;
   remaining_amount: string;
+  pending_total?: string;
   is_full_paid: boolean;
   /** The agent the sale counts for, and the day of the sale. */
   sold_by?: number | null;
@@ -1155,6 +1170,12 @@ export interface ApiPaymentListRow {
   received_by?: number | null;
   received_by_name?: string;
   receipt_number?: string | null;
+  notes?: string | null;
+  correction_waiting?: boolean;
+  pending_correction?: ApiPaymentCorrectionRequest | null;
+  latest_correction?: ApiPaymentCorrectionRequest | null;
+  corrected?: boolean;
+  correction_count?: number;
   pending_change?: ApiPaymentPendingChange | null;
   edit_count?: number;
 }
@@ -1569,28 +1590,6 @@ export interface ApiLeadSheetRow {
   enrollment_status: string;
   columns: [string, string][];
   imported_at: string;
-  /** The last change from the Ledger's Edit; null for rows never edited. */
-  edited_by?: number | null;
-  edited_by_name?: string | null;
-  edited_at?: string | null;
-  /** Every change, oldest first: each field maps to [old, new]. */
-  edits?: ApiLeadSheetRowEdit[];
-}
-
-export interface ApiLeadSheetRowEdit {
-  at: string;
-  by: number | null;
-  by_name: string | null;
-  changes: Partial<Record<"course_name" | "call_status" | "enrollment_status" | "remarks", [string, string]>>;
-}
-
-/** PATCH a sheet row: only what changes. `remarks` is the row's Remarks column. */
-export interface ApiLeadSheetRowBody {
-  course_name?: string;
-  call_status?: string;
-  /** "Enrolled", "Not Enrolled" or "". Enrolled lets them repeat a batch for free. */
-  enrollment_status?: string;
-  remarks?: string;
 }
 
 /** A lead on Ledger, with its newest sheet row. */

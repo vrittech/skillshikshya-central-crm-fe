@@ -21,9 +21,9 @@ import {
 import { useAuth } from "@/context/auth";
 import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
-import { useNavFlags } from "@/hooks/use-nav-flags";
 import { cn } from "@/lib/utils";
 import { useTaskBadge } from "@/hooks/use-tasks";
+import { usePaymentCorrectionWaitingCount } from "@/hooks/use-payment-changes";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
@@ -41,8 +41,7 @@ export function AppSidebar({ open, onClose }: { open: boolean; onClose: () => vo
   }, [collapsed]);
 
   // Links follow the user's rights.
-  const flags = useNavFlags();
-  const visible = (item: NavItem) => navItemVisible(item, canAll, hasPerm, flags);
+  const visible = (item: NavItem) => navItemVisible(item, canAll, hasPerm);
   const groups = navGroupsFor(isB2B)
     .map((group) => ({ ...group, items: group.items.filter(visible) }))
     .filter((group) => group.items.length > 0);
@@ -158,9 +157,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "payment-corrections" && collapsed && <PaymentCorrectionBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "payment-corrections" && !collapsed && <PaymentCorrectionBadge />}
     </NavLink>
   );
 }
@@ -247,6 +248,23 @@ function TaskBadge({ dot = false }: { dot?: boolean }) {
     <span
       className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
       title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+/** Corrections waiting for approval; only approvers see this menu item. */
+function PaymentCorrectionBadge({ dot = false }: { dot?: boolean }) {
+  const { hasPerm } = useAuth();
+  const q = usePaymentCorrectionWaitingCount(hasPerm("lead.approve_paymentchangerequest"));
+  const n = q.data ?? 0;
+  if (n === 0) return null;
+  if (dot) return <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-400" aria-hidden />;
+  return (
+    <span
+      className="ml-auto min-w-5 rounded-full bg-amber-400 px-1.5 text-center text-[11px] leading-5 font-semibold text-black tabular-nums"
+      title={`${n} payment correction${n === 1 ? "" : "s"} waiting`}
     >
       {n > 99 ? "99+" : n}
     </span>

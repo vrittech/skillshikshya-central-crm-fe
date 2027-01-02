@@ -3,66 +3,108 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/auth";
 import { apiErrorMessage } from "@/lib/api";
 import { paymentChangesService } from "@/services/payment-changes.service";
-import type { ApiPaymentEditBody, ApiPaymentPendingChange, PaymentChangeListParams } from "@/types/leads-api";
+import type {
+  ApiPaymentCorrectionBody,
+  ApiPaymentCorrectionRequest,
+  ApiPaymentPendingChange,
+  PaymentCorrectionListParams,
+} from "@/types/leads-api";
 
-/** Who may edit a payment: at once (Payment: Edit), or by asking (Payment edits: Ask for an edit). */
-export function usePaymentEditRights() {
+/** Asking needs lead.change_payment; deciding needs the approve right. */
+export function usePaymentCorrectionRights() {
   const { hasPerm } = useAuth();
-  const direct = hasPerm("lead.change_payment");
-  const ask = hasPerm("lead.add_paymentchange");
-  return { direct, ask, any: direct || ask };
+  const request = hasPerm("lead.change_payment");
+  const approve = hasPerm("lead.approve_paymentchangerequest");
+  return { request, approve, any: request || approve };
 }
 
-/** Pending and successful payments can be edited, one edit at a time. */
-export function canEditPayment(p: { status: string; pending_change?: ApiPaymentPendingChange | null }) {
-  return (p.status === "pending" || p.status === "successful") && !p.pending_change;
+/** Pending and successful payments can be corrected, one waiting request at a time. */
+export function canRequestCorrection(p: {
+  status: string;
+  correction_waiting?: boolean;
+  pending_correction?: ApiPaymentCorrectionRequest | null;
+  pending_change?: ApiPaymentPendingChange | null;
+}) {
+  return (
+    (p.status === "pending" || p.status === "successful") &&
+    !p.correction_waiting &&
+    !p.pending_correction &&
+    !p.pending_change
+  );
 }
 
-/** An applied edit changes the balance, the receipt and the history: refresh them all. */
+/** A correction changes balances, receipts and history: refresh them all. */
 function refreshMoney(qc: QueryClient) {
-  for (const key of ["lead", "enrollments", "payments", "invoices", "payment-changes", "notifications"]) {
+  for (const key of [
+    "lead",
+    "enrollments",
+    "payments",
+    "invoices",
+    "payment-change-requests",
+    "payment-correction-count",
+    "notifications",
+  ]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
 }
 
-/** Payment edits: waiting, mine, or one payment's. */
-export function usePaymentChanges(params: PaymentChangeListParams, enabled = true) {
+export function usePaymentCorrections(params: PaymentCorrectionListParams, enabled = true) {
   return useQuery({
-    queryKey: ["payment-changes", params],
+    queryKey: ["payment-change-requests", params],
     queryFn: () => paymentChangesService.list(params),
     enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-/** Edit a payment, or ask for the edit. Errors are left to the dialog. */
-export function useEditPayment() {
+export function usePaymentCorrectionWaitingCount(enabled = true) {
+  return useQuery({
+    queryKey: ["payment-correction-count"],
+    queryFn: () => paymentChangesService.waitingCount(),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** Ask for a correction. Field errors are left to the dialog. */
+export function useRequestPaymentCorrection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { leadId: number; enrollmentId: number; paymentId: number; body: ApiPaymentEditBody }) =>
-      paymentChangesService.edit(v.leadId, v.enrollmentId, v.paymentId, v.body),
-    onSuccess: (data) => {
-      if (data.applied) toast.success("Payment updated");
-      else toast.success("Sent for approval", { description: data.change.summary.join("; ") });
+    mutationFn: (v: {
+      leadId: number;
+      enrollmentId: number;
+      paymentId: number;
+      body: ApiPaymentCorrectionBody;
+    }) => paymentChangesService.requestCorrection(v.leadId, v.enrollmentId, v.paymentId, v.body),
+    onSuccess: () => {
+      toast.success("Correction requested", {
+        description: "Someone else with the approve right needs to approve it.",
+      });
       refreshMoney(qc);
     },
   });
 }
 
-/** Approve, reject (optional reason) or cancel a waiting edit. */
-export function useDecidePaymentChange() {
+/** Approve, reject with a reason, or withdraw a waiting correction. */
+export function useDecidePaymentCorrection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: number; action: "approve" | "reject" | "cancel"; reason?: string }) =>
+    mutationFn: (v: { id: number; action: "approve" | "reject" | "withdraw"; reason?: string }) =>
       v.action === "approve"
         ? paymentChangesService.approve(v.id)
         : v.action === "reject"
-          ? paymentChangesService.reject(v.id, v.reason)
-          : paymentChangesService.cancel(v.id),
+          ? paymentChangesService.reject(v.id, v.reason ?? "")
+          : paymentChangesService.withdraw(v.id),
     onSuccess: (_d, v) => {
-      toast.success(v.action === "approve" ? "Edit approved" : v.action === "reject" ? "Edit rejected" : "Edit cancelled");
+      toast.success(
+        v.action === "approve"
+          ? "Correction approved"
+          : v.action === "reject"
+            ? "Correction rejected"
+            : "Correction withdrawn",
+      );
       refreshMoney(qc);
     },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not update the edit")),
+    onError: (e) => toast.error(apiErrorMessage(e, "Could not update the correction")),
   });
 }

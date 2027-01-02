@@ -1,6 +1,6 @@
 import { CreditCard, Search } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,16 +14,14 @@ import {
 import { ListPager } from "@/components/list-pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRole } from "@/context/role";
 import { usePayments } from "@/hooks/use-billing";
 import { formatDateTime, formatNPR } from "@/lib/leads-format";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/pages/leads/components/enrollment-dialogs";
 import { PaymentActions } from "@/pages/leads/components/payment-actions";
-import { PaymentEditState } from "@/pages/leads/components/payment-edit";
-import { usePaymentChanges, usePaymentEditRights } from "@/hooks/use-payment-changes";
-import { PaymentChangesTable } from "./payment-changes";
+import { PaymentCorrectionState } from "@/pages/leads/components/payment-corrections";
+import { usePaymentCorrectionRights } from "@/hooks/use-payment-changes";
 import { usePaymentAccounts } from "@/hooks/use-lead-config";
 import type { ApiPaymentStatus } from "@/types/leads-api";
 
@@ -47,29 +45,8 @@ export default function PaymentsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [payOpen, setPayOpen] = useState(false);
-  const editRights = usePaymentEditRights();
-  // The row buttons: Payment: Edit, or the right to ask for an edit.
-  const canEdit = can("payment.manage") || editRights.any;
-  // Tabs: every payment, the edits waiting for my approval, the edits I asked for.
-  const [params, setParams] = useSearchParams();
-  const tabs = [
-    "all",
-    ...(editRights.direct ? ["approve"] : []),
-    ...(editRights.ask ? ["mine"] : []),
-  ];
-  const tab = tabs.includes(params.get("tab") ?? "") ? (params.get("tab") as string) : "all";
-  const setTab = (v: string) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (v === "all") next.delete("tab");
-        else next.set("tab", v);
-        return next;
-      },
-      { replace: true },
-    );
-  const waitingQ = usePaymentChanges({ status: "pending", page_size: 1 }, editRights.direct);
-  const waiting = waitingQ.data?.count ?? 0;
+  const correctionRights = usePaymentCorrectionRights();
+  const canAct = can("payment.manage") || correctionRights.request;
   // Successful total for the filters across every page, not just this one.
   const { rows, count, successfulTotal, isLoading } = usePayments({
     page,
@@ -88,30 +65,6 @@ export default function PaymentsPage() {
         </p>
       </div>
 
-      {tabs.length > 1 && (
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="all">All payments</TabsTrigger>
-            {editRights.direct && (
-              <TabsTrigger value="approve">
-                Edits to approve
-                {waiting > 0 && (
-                  <Badge variant="brand" className="ml-1 px-1.5 py-0 text-[10px]">
-                    {waiting}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            )}
-            {editRights.ask && <TabsTrigger value="mine">My edit requests</TabsTrigger>}
-          </TabsList>
-        </Tabs>
-      )}
-
-      {tab === "approve" && <PaymentChangesTable mode="approve" />}
-      {tab === "mine" && <PaymentChangesTable mode="mine" />}
-
-      {tab === "all" && (
-      <>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative max-w-sm min-w-[13rem] flex-1">
           <Search className="text-muted-foreground absolute top-2.5 left-3 size-4" />
@@ -191,21 +144,21 @@ export default function PaymentsPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Received by</TableHead>
                 <TableHead>Date</TableHead>
-                {canEdit && <TableHead className="w-16 text-right">Action</TableHead>}
+                {canAct && <TableHead className="w-16 text-right">Action</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading &&
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={canEdit ? 9 : 8}>
+                    <TableCell colSpan={canAct ? 9 : 8}>
                       <Skeleton className="h-6 w-full" />
                     </TableCell>
                   </TableRow>
                 ))}
               {!isLoading && rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={canEdit ? 9 : 8} className="py-14 text-center">
+                  <TableCell colSpan={canAct ? 9 : 8} className="py-14 text-center">
                     <CreditCard className="text-muted-foreground mx-auto size-8 opacity-40" />
                     <p className="text-muted-foreground mt-2 text-sm">No payments found.</p>
                   </TableCell>
@@ -234,8 +187,27 @@ export default function PaymentsPage() {
                       </Badge>
                       {/* Its buttons and dialogs don't open the lead. */}
                       <span className="contents" onClick={(e) => e.stopPropagation()}>
-                        <PaymentEditState
-                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount }}
+                        <PaymentCorrectionState
+                          payment={{
+                            id: Number(p.id),
+                            leadId: Number(p.leadId ?? 0),
+                            enrollmentId: Number(p.enrollmentId ?? 0),
+                            status: p.status,
+                            amount: p.amount,
+                            payment_date: p.paidAt,
+                            account: p.accountId,
+                            account_name: p.method,
+                            transaction_reference: p.reference ?? null,
+                            notes: p.notes,
+                            payment_method: p.paymentMethod,
+                            correction_waiting: p.correctionWaiting,
+                            pending_correction: p.pendingCorrection,
+                            latest_correction: p.latestCorrection,
+                            corrected: p.corrected,
+                            correction_count: p.correctionCount,
+                            pending_change: p.pendingChange,
+                            edit_count: p.editCount,
+                          }}
                         />
                       </span>
                     </div>
@@ -244,7 +216,7 @@ export default function PaymentsPage() {
                   <TableCell className="text-muted-foreground whitespace-nowrap">
                     {formatDateTime(p.paidAt)}
                   </TableCell>
-                  {canEdit && (
+                  {canAct && (
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       {p.leadId && p.enrollmentId && (
                         <div className="flex justify-end">
@@ -260,7 +232,13 @@ export default function PaymentsPage() {
                             edit={{
                               payment_date: p.paidAt,
                               transaction_reference: p.reference ?? null,
+                              notes: p.notes,
                               payment_method: p.paymentMethod,
+                              correction_waiting: p.correctionWaiting,
+                              pending_correction: p.pendingCorrection,
+                              latest_correction: p.latestCorrection,
+                              corrected: p.corrected,
+                              correction_count: p.correctionCount,
                               pending_change: p.pendingChange,
                               edit_count: p.editCount,
                             }}
@@ -286,9 +264,6 @@ export default function PaymentsPage() {
           }}
         />
       </div>
-      </>
-      )}
-
       <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} allowLeadPick />
     </div>
   );
