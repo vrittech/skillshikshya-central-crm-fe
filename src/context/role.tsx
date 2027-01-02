@@ -33,6 +33,7 @@ export type Capability =
   | "certificates.issue_early"
   | "payment.record"
   | "payment.manage"
+  | "payment.approve"
   | "money.adjust"
   | "reports.view"
   | "users.manage"
@@ -189,6 +190,7 @@ const LIVE_PERMS: Record<Capability, string | string[]> = {
   "certificates.issue_early": "course.issue_early",
   "payment.record": "lead.add_payment",
   "payment.manage": "lead.change_payment",
+  "payment.approve": "lead.approve_paymentchangerequest",
   "money.adjust": "lead.add_adjustment",
   "reports.view": "lead.view_payment",
   "users.manage": "account.change_user",

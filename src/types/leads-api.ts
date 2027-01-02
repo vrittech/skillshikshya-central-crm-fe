@@ -899,7 +899,7 @@ export interface ApiPaymentPendingChange {
 /** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
 export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
 
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled" | "outdated";
 
 /** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
 export interface ApiPaymentChange {

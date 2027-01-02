@@ -354,8 +354,8 @@ export function EditDecisionMenu({
             variant="ghost"
             size="icon"
             className="text-muted-foreground size-8 rounded-full"
-            title="Edit actions"
-            aria-label="Edit actions"
+            title="Correction actions"
+            aria-label="Correction actions"
           >
             <MoreHorizontal />
           </Button>
@@ -366,12 +366,12 @@ export function EditDecisionMenu({
               disabled={decide.isPending}
               onSelect={() => decide.mutate({ id: change.id, action: "approve" })}
             >
-              <CheckCheck /> Approve edit
+              <CheckCheck /> Approve
             </DropdownMenuItem>
           )}
           {canDecide && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setRejecting(true)}>
-              <X /> Reject edit
+            <DropdownMenuItem variant="destructive" disabled={decide.isPending} onSelect={() => setRejecting(true)}>
+              <X /> Reject
             </DropdownMenuItem>
           )}
           {canCancel && (
@@ -379,7 +379,7 @@ export function EditDecisionMenu({
               disabled={decide.isPending}
               onSelect={() => decide.mutate({ id: change.id, action: "cancel" })}
             >
-              <Undo2 /> Cancel my edit
+              <Undo2 /> Cancel request
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -443,6 +443,7 @@ const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
   approved: "bg-emerald-500/15 text-emerald-700",
   rejected: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
+  outdated: "bg-orange-500/10 text-orange-700",
 };
 
 export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
