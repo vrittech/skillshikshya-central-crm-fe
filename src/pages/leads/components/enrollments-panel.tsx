@@ -91,8 +91,9 @@ import { ChangeDueDatesDialog, DueDatesList, ReminderList } from "./due-dates";
 import { EnrollDialog } from "./enroll-dialog";
 import { EnrollmentDialog, PaymentDialog } from "./enrollment-dialogs";
 import { PaymentActions } from "./payment-actions";
+import { CorrectionHistoryText, PaymentCorrectionState } from "./payment-correction";
 import { PaymentEditState } from "./payment-edit";
-import { usePaymentEditRights } from "@/hooks/use-payment-changes";
+import { usePaymentCorrectionRights } from "@/hooks/use-payment-corrections";
 import { SeatDialog, SeatHistoryList, SeatMenuItems } from "./seat-actions";
 import { TeamsLicenceLine } from "./teams-licence";
 
@@ -286,11 +287,20 @@ function Fee({ label: l, value, strong }: { label: string; value: string; strong
   );
 }
 
+/** Under a payment: its corrections, and its edits from before those. */
+function PaymentBadges({ payment, leadId, enrollmentId }: { payment: ApiPayment; leadId?: number; enrollmentId?: number }) {
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
+      <PaymentCorrectionState payment={payment} leadId={leadId} enrollmentId={enrollmentId} />
+      <PaymentEditState payment={payment} />
+    </div>
+  );
+}
+
 /* ------------------------------------------- payments nested in enrollment */
 
 function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollment: ApiEnrollment }) {
-  const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const rights = usePaymentCorrectionRights();
   const { payments, isLoading } = useEnrollmentPayments(leadId, enrollment.id);
 
   if (isLoading) return <Skeleton className="h-16 w-full rounded-xl" />;
@@ -312,11 +322,11 @@ function EnrollmentPayments({ leadId, enrollment }: { leadId?: number; enrollmen
             </p>
             {p.notes && <p className="text-muted-foreground mt-0.5 text-xs italic">{p.notes}</p>}
             <VoidNote payment={p} />
+            <PaymentBadges payment={p} leadId={leadId} enrollmentId={enrollment.id} />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <PaymentEditState payment={p} />
             <PaymentPill status={p.status} />
-            {(can("payment.manage") || editRights.any) && leadId != null && (
+            {rights.any && leadId != null && (
               <PaymentActions
                 leadId={leadId}
                 enrollmentId={enrollment.id}
@@ -356,9 +366,16 @@ function EnrollmentHistoryList({ leadId, enrollment }: { leadId?: number; enroll
               {h.performed_by_name ? ` · by ${h.performed_by_name}` : ""}
             </p>
           </div>
-          <p className="mt-0.5 text-sm">“{h.reason}”</p>
-          {/* "Payment edited" already spells out the change in its reason. */}
+          {h.action === "correct_payment" ? (
+            <div className="text-sm">
+              <CorrectionHistoryText row={h} />
+            </div>
+          ) : (
+            <p className="mt-0.5 text-sm">“{h.reason}”</p>
+          )}
+          {/* These two already spell out the change in their reason. */}
           {h.action !== "edit_payment" &&
+            h.action !== "correct_payment" &&
             (Object.keys(h.before ?? {}).length > 0 || Object.keys(h.after ?? {}).length > 0) && (
             <p
               className={cn(
@@ -1226,7 +1243,7 @@ export function EnrollmentsPanel({
 /** Payments tab (live path) — every payment of the lead across its enrollments. */
 export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
   const { can } = useRole();
-  const editRights = usePaymentEditRights();
+  const rights = usePaymentCorrectionRights();
   const { rows, isLoading } = useLeadPayments(leadId);
   const { enrollments } = useLeadEnrollments(leadId);
   const [payOpen, setPayOpen] = useState(false);
@@ -1287,11 +1304,11 @@ export function LeadPaymentsPanel({ leadId }: { leadId?: number }) {
                 {p.received_by_name ? ` · by ${p.received_by_name}` : ""}
               </p>
               <VoidNote payment={p} />
+              <PaymentBadges payment={p} leadId={leadId} enrollmentId={e?.id} />
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <PaymentEditState payment={p} />
               <PaymentPill status={p.status} />
-              {(can("payment.manage") || editRights.any) && e && leadId != null && (
+              {rights.any && e && leadId != null && (
                 <PaymentActions
                   leadId={leadId}
                   enrollmentId={e.id}

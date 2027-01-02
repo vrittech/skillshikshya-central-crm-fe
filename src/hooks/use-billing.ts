@@ -1,7 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { globalListsService } from "@/services/global-lists.service";
-import type { ApiPaymentMethod, ApiPaymentPendingChange, ApiPaymentStatus } from "@/types/leads-api";
+import type {
+  ApiPaymentMethod,
+  ApiPaymentPendingChange,
+  ApiPaymentRejectedCorrection,
+  ApiPaymentStatus,
+  ApiPaymentWaitingCorrection,
+} from "@/types/leads-api";
 
 export interface PaymentRow {
   id: string;
@@ -20,6 +26,8 @@ export interface PaymentRow {
   /** Active receipt number; null when the payment has none. */
   receiptNumber?: string | null;
   paymentMethod?: ApiPaymentMethod | null;
+  waitingCorrection?: ApiPaymentWaitingCorrection | null;
+  rejectedCorrection?: ApiPaymentRejectedCorrection | null;
   pendingChange?: ApiPaymentPendingChange | null;
   editCount?: number;
 }
@@ -68,6 +76,8 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     receivedBy: p.received_by_name,
     receiptNumber: p.receipt_number,
     paymentMethod: p.payment_method,
+    waitingCorrection: p.waiting_correction ?? null,
+    rejectedCorrection: p.rejected_correction ?? null,
     pendingChange: p.pending_change ?? null,
     editCount: p.edit_count ?? 0,
   }));

@@ -97,6 +97,8 @@ export function apiErrorMessage(error: unknown, fallback = "Something went wrong
     if (typeof data === "string" && !/^\s*</.test(data) && data.trim()) {
       return cleanMessage(data);
     }
+    // A refusal about no field in particular: ["message"].
+    if (Array.isArray(data) && data.length > 0) return data.map((m) => cleanMessage(String(m))).join(" ");
     if (data && typeof data === "object") {
       const d = data as Record<string, unknown>;
       for (const key of ["detail", "message", "error"]) {

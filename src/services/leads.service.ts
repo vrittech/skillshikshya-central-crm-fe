@@ -485,15 +485,6 @@ export const leadsService = {
     );
     return data;
   },
-  /** Payments are never edited: a wrong one is voided with a reason. */
-  /** Move a payment to another account; the reason goes in the enrollment's history. */
-  async changePaymentAccount(leadId: number, enrollmentId: number, id: number, account: number, reason: string) {
-    const { data } = await api.post<ApiPayment>(
-      `/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/account/`,
-      { account, reason },
-    );
-    return data;
-  },
   /** Permanent delete with its receipt and online payment; adds a "Payment deleted" history row. */
   async deletePayment(leadId: number, enrollmentId: number, id: number, reason: string) {
     await api.delete(`/leads/${leadId}/enrollments/${enrollmentId}/payments/${id}/`, { data: { reason } });

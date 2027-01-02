@@ -977,25 +977,8 @@ export function useAddPayment(leadId?: number, enrollmentId?: number) {
 /**
  * Confirm a pending payment (issues its receipt), void one with a reason, or
  * make a new receipt after the old one was cancelled.
- * Payments are never edited — a wrong one is voided and a new one recorded.
+ * To change a payment's details, ask for a correction (use-payment-corrections.ts).
  */
-/** Move a payment to another account, with a reason (kept in the enrollment's history). */
-export function useChangePaymentAccount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: { leadId: number; enrollmentId: number; id: number; account: number; reason: string }) =>
-      leadsService.changePaymentAccount(v.leadId, v.enrollmentId, v.id, v.account, v.reason),
-    onSuccess: () => {
-      toast.success("Account changed");
-      void qc.invalidateQueries({ queryKey: ["lead"] });
-      void qc.invalidateQueries({ queryKey: ["enrollments"] });
-      void qc.invalidateQueries({ queryKey: ["payments"] });
-      void qc.invalidateQueries({ queryKey: ["invoices"] });
-    },
-    onError: (e) => toast.error(apiErrorMessage(e, "Could not change the account")),
-  });
-}
-
 export function usePaymentAction() {
   const qc = useQueryClient();
   return useMutation({

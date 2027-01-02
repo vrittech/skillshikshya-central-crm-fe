@@ -23,6 +23,7 @@ import { useRole } from "@/context/role";
 import { useWorkspace } from "@/context/workspace";
 import { useNavFlags } from "@/hooks/use-nav-flags";
 import { cn } from "@/lib/utils";
+import { useWaitingCorrectionCount } from "@/hooks/use-payment-corrections";
 import { useTaskBadge } from "@/hooks/use-tasks";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 
@@ -158,9 +159,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "corrections" && collapsed && <CorrectionsBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "corrections" && !collapsed && <CorrectionsBadge />}
     </NavLink>
   );
 }
@@ -241,12 +244,29 @@ function TaskBadge({ dot = false }: { dot?: boolean }) {
   if (!b) return null;
   const n = b.overdue + b.today + b.new;
   if (n === 0) return null;
-  const tone = b.overdue > 0 ? "bg-red-500 text-white" : "bg-white text-sidebar";
+  return (
+    <CountBadge
+      n={n}
+      dot={dot}
+      tone={b.overdue > 0 ? "bg-red-500 text-white" : "bg-white text-sidebar"}
+      title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+    />
+  );
+}
+
+/** Payment corrections waiting for approval. */
+function CorrectionsBadge({ dot = false }: { dot?: boolean }) {
+  const n = useWaitingCorrectionCount();
+  if (n === 0) return null;
+  return <CountBadge n={n} dot={dot} tone="bg-white text-sidebar" title={`${n} waiting for approval`} />;
+}
+
+function CountBadge({ n, dot, tone, title }: { n: number; dot: boolean; tone: string; title: string }) {
   if (dot) return <span className={cn("absolute -top-1 -right-1 size-2 rounded-full", tone)} aria-hidden />;
   return (
     <span
       className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
-      title={[b.overdue && `${b.overdue} overdue`, b.today && `${b.today} due today`, b.new && `${b.new} new`].filter(Boolean).join(" · ")}
+      title={title}
     >
       {n > 99 ? "99+" : n}
     </span>

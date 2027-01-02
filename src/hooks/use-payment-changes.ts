@@ -1,31 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useAuth } from "@/context/auth";
+import { refreshMoney } from "@/hooks/use-payment-corrections";
 import { apiErrorMessage } from "@/lib/api";
 import { paymentChangesService } from "@/services/payment-changes.service";
-import type { ApiPaymentEditBody, ApiPaymentPendingChange, PaymentChangeListParams } from "@/types/leads-api";
+import type { PaymentChangeListParams } from "@/types/leads-api";
 
-/** Who may edit a payment: at once (Payment: Edit), or by asking (Payment edits: Ask for an edit). */
-export function usePaymentEditRights() {
-  const { hasPerm } = useAuth();
-  const direct = hasPerm("lead.change_payment");
-  const ask = hasPerm("lead.add_paymentchange");
-  return { direct, ask, any: direct || ask };
-}
+/* Payment edits from before corrections. No new ones are made: see use-payment-corrections.ts. */
 
-/** Pending and successful payments can be edited, one edit at a time. */
-export function canEditPayment(p: { status: string; pending_change?: ApiPaymentPendingChange | null }) {
-  return (p.status === "pending" || p.status === "successful") && !p.pending_change;
-}
-
-/** An applied edit changes the balance, the receipt and the history: refresh them all. */
-function refreshMoney(qc: QueryClient) {
-  for (const key of ["lead", "enrollments", "payments", "invoices", "payment-changes", "notifications"]) {
-    void qc.invalidateQueries({ queryKey: [key] });
-  }
-}
-
-/** Payment edits: waiting, mine, or one payment's. */
+/** One payment's earlier edits. */
 export function usePaymentChanges(params: PaymentChangeListParams, enabled = true) {
   return useQuery({
     queryKey: ["payment-changes", params],
@@ -35,21 +17,7 @@ export function usePaymentChanges(params: PaymentChangeListParams, enabled = tru
   });
 }
 
-/** Edit a payment, or ask for the edit. Errors are left to the dialog. */
-export function useEditPayment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: { leadId: number; enrollmentId: number; paymentId: number; body: ApiPaymentEditBody }) =>
-      paymentChangesService.edit(v.leadId, v.enrollmentId, v.paymentId, v.body),
-    onSuccess: (data) => {
-      if (data.applied) toast.success("Payment updated");
-      else toast.success("Sent for approval", { description: data.change.summary.join("; ") });
-      refreshMoney(qc);
-    },
-  });
-}
-
-/** Approve, reject (optional reason) or cancel a waiting edit. */
+/** Approve, reject (optional reason) or cancel an edit still waiting from before corrections. */
 export function useDecidePaymentChange() {
   const qc = useQueryClient();
   return useMutation({

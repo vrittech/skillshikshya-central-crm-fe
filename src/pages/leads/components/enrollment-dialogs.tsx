@@ -42,11 +42,13 @@ function FieldError({ children }: { children?: string | null }) {
   return <p className="text-destructive text-xs">{children}</p>;
 }
 
-/** Why a payment amount can't be taken, checked against what is left to pay. */
-function paymentAmountError(amount: string | undefined, left: number | null) {
-  if (left == null) return null;
-  if (left <= 0) return "Nothing left to pay";
-  if (Number(amount) > left) return `More than left to pay (${formatNPR(left)})`;
+/** Why a payment amount can't be taken, by the server's rules. `available`: left to pay, less what is pending. */
+function paymentAmountError(amount: string, available: number | null, pending: number) {
+  if (!(Number(amount) > 0)) return "Amount must be more than 0.";
+  if (!/^\d*\.?\d{0,2}$/.test(amount.trim())) return "Use at most 2 decimal places.";
+  if (available != null && Number(amount) > available) {
+    return `More than can be taken now (${formatNPR(available)}${pending > 0 ? `, with ${formatNPR(pending)} pending` : ""})`;
+  }
   return null;
 }
 
@@ -269,8 +271,8 @@ function EditEnrollmentForm({
 }
 
 /**
- * Record a payment. Payments are never edited: a wrong one is voided (with a
- * reason) from its row, and the right one recorded again here. Without a
+ * Record a payment. A wrong one is corrected (someone else approves it) or
+ * voided from its row. Without a
  * preset enrollment, the lead's enrollments are offered; a lead with none is
  * converted to a student first, which takes the first payment.
  */
@@ -345,6 +347,9 @@ function PaymentForm({
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
   const left = target ? Number(target.remaining_amount) : null;
+  // Recorded but not confirmed: still in what is left, but not free for a new payment.
+  const pending = target ? Number(target.pending_total) || 0 : 0;
+  const available = left != null ? round(left - pending) : null;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -360,8 +365,8 @@ function PaymentForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
-  // What can be paid now: what is left, less the discount given with it.
-  const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  // What can be paid now: what is available, less the discount given with it.
+  const leftAfter = available != null && hasDiscount ? round(available - discountNum) : available;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
@@ -369,13 +374,20 @@ function PaymentForm({
         ? `More than left to pay (${formatNPR(left)})`
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
-  const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
-      ? hasDiscount
-        ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
-      : null;
+  // Nothing can be taken, whatever the amount.
+  const blocked =
+    left == null || available == null || available > 0
+      ? null
+      : left <= 0
+        ? "Nothing left to pay"
+        : `Pending payments (${formatNPR(pending)}) already cover the ${formatNPR(left)} left to pay. Confirm or void them first.`;
+  const amountError =
+    blocked ??
+    (leftAfter != null && leftAfter <= 0
+      ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
+      : amount
+        ? paymentAmountError(amount, leftAfter, pending)
+        : null);
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
 
@@ -466,6 +478,20 @@ function PaymentForm({
             {[enrollments[0].course_name, enrollments[0].batch_name].filter(Boolean).join(" · ")}
           </p>
         )}
+        {left != null && pending > 0 && (
+          <dl className="bg-muted/50 grid grid-cols-3 gap-2 rounded-lg border p-3 text-xs sm:col-span-2">
+            {[
+              ["Remaining to pay", left],
+              ["Pending payments", pending],
+              ["Available to collect", Math.max(available ?? 0, 0)],
+            ].map(([name, value]) => (
+              <div key={name}>
+                <dt className="text-muted-foreground">{name}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums">{formatNPR(Number(value))}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {noEnrollments ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3 sm:col-span-2">
             <p className="text-muted-foreground text-sm">Not enrolled yet</p>
@@ -494,21 +520,29 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={!!blocked}
+                aria-invalid={!!(amountError || serverErrors.amount)}
+                aria-describedby="payment-amount-hint"
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
                 }}
               />
-              {amountError || serverErrors.amount ? (
-                <FieldError>{amountError || serverErrors.amount}</FieldError>
-              ) : (
-                left != null && (
-                  <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
-                  </p>
-                )
-              )}
+              <div id="payment-amount-hint" aria-live="polite">
+                {amountError || serverErrors.amount ? (
+                  <FieldError>{amountError || serverErrors.amount}</FieldError>
+                ) : (
+                  left != null &&
+                  leftAfter != null && (
+                    <p className="text-muted-foreground text-xs">
+                      {pending > 0
+                        ? `${formatNPR(available)} can be taken now (${formatNPR(pending)} pending)`
+                        : `Left to pay ${formatNPR(left)}`}
+                      {hasDiscount && <> → after discount {formatNPR(leftAfter)}</>}
+                    </p>
+                  )
+                )}
+              </div>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="payment-reference">Reference</Label>
