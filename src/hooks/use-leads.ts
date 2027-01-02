@@ -1,3 +1,4 @@
+import { formatClock } from "@/lib/leads-format";
 import {
   keepPreviousData,
   useMutation,
@@ -423,8 +424,12 @@ export function useAddCall(
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: Partial<ApiLeadCall>) => leadsService.addCall(leadId as number, payload),
-    onSuccess: (_data, payload) => {
-      toast.success(typeof done === "function" ? done(payload) : done);
+    onSuccess: (data, payload) => {
+      const left = (data as { remaining_seconds?: number }).remaining_seconds;
+      toast.success(typeof done === "function" ? done(payload) : done, {
+        description: left == null ? undefined : `Call time left: ${formatClock(left)} (MM:SS)`,
+      });
+      void qc.invalidateQueries({ queryKey: ["call-minutes"] });
       void qc.invalidateQueries({ queryKey: ["lead"] });
       void qc.invalidateQueries({ queryKey: ["leads"] });
       void qc.invalidateQueries({ queryKey: ["calls"] });

@@ -1,5 +1,5 @@
 import { FileAudio, MessageCircle, PhoneIncoming, PhoneOutgoing, Upload, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useId } from "react";
 import { toast } from "sonner";
 import { Chip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { useLeadStatuses } from "@/hooks/use-lead-config";
 import { parseCallTime } from "@/lib/call-time";
-import { formatDuration } from "@/lib/leads-format";
 import { DAY_CHIPS, TIME_CHIPS, dayFromNow } from "@/lib/quick-times";
 import { cn } from "@/lib/utils";
 import type { ApiCallDirection } from "@/types/leads-api";
@@ -21,45 +20,62 @@ const RECORDING_ACCEPT = "audio/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.webm";
 
 const DURATION_CHIPS = [
   { label: "30s", minutes: "0:30" },
-  { label: "1m", minutes: "1" },
-  { label: "2m", minutes: "2" },
-  { label: "5m", minutes: "5" },
-  { label: "10m", minutes: "10" },
-  { label: "15m", minutes: "15" },
+  { label: "1m", minutes: "1:00" },
+  { label: "2m", minutes: "2:00" },
+  { label: "5m", minutes: "5:00" },
+  { label: "10m", minutes: "10:00" },
+  { label: "15m", minutes: "15:00" },
 ];
 
 function sizeText(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Call length as typed: minutes, or minutes and seconds (lib/call-time.ts), with one-tap lengths. */
+/** 259 → "4 min 19 sec". */
+function preview(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  return m ? `${m} min ${seconds % 60} sec` : `${seconds} sec`;
+}
+
+/** Call length as typed, MM:SS or seconds (lib/call-time.ts), with one-tap lengths. */
 export function DurationField({
   value,
   onChange,
   label = "Duration",
   id,
+  error,
 }: {
   value: string;
   onChange: (minutes: string) => void;
   label?: string;
   id?: string;
+  /** A refusal from the server, shown on the field. */
+  error?: string | null;
 }) {
   const seconds = parseCallTime(value);
+  const ownId = useId();
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id ?? ownId}>
+        {label} <span className="text-muted-foreground text-xs font-normal">MM:SS, e.g. 4:19</span>
+      </Label>
       <Input
-        id={id}
-        inputMode="decimal"
+        id={id ?? ownId}
+        inputMode="text"
         autoComplete="off"
-        placeholder="e.g. 5 or 1:30"
+        placeholder="MM:SS"
         value={value}
-        aria-invalid={seconds == null}
+        aria-invalid={seconds == null || !!error}
         onChange={(e) => onChange(e.target.value)}
       />
       {value.trim() && (
         <p className={cn("-mt-1 text-xs", seconds == null ? "text-destructive" : "text-muted-foreground")}>
-          {seconds == null ? "Enter minutes, e.g. 5 or 1:30" : formatDuration(seconds)}
+          {seconds == null ? "Enter a length like 4:19, 4m19s or 259 (seconds)" : `= ${preview(seconds)}`}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-destructive -mt-1 text-xs">
+          {error}
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
