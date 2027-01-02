@@ -53,6 +53,8 @@ export interface EditablePayment {
   notes?: string | null;
   payment_method?: ApiPaymentMethod | null;
   pending_change?: ApiPaymentPendingChange | null;
+  latest_correction?: import("@/types/leads-api").ApiPaymentLatestCorrection | null;
+  rejected_correction?: import("@/types/leads-api").ApiPaymentRejectedCorrection | null;
   edit_count?: number;
 }
 
@@ -147,7 +149,7 @@ function EditForm({ payment: p, onClose }: { payment: EditablePayment; onClose: 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{direct ? "Edit payment" : "Ask for an edit"}</DialogTitle>
+        <DialogTitle>Request correction</DialogTitle>
         <DialogDescription>
           {formatNPR(Number(p.amount))}
           {p.account_name ? ` · ${p.account_name}` : ""} · {formatDateTime(p.payment_date)}
@@ -354,8 +356,8 @@ export function EditDecisionMenu({
             variant="ghost"
             size="icon"
             className="text-muted-foreground size-8 rounded-full"
-            title="Edit actions"
-            aria-label="Edit actions"
+            title="Correction actions"
+            aria-label="Correction actions"
           >
             <MoreHorizontal />
           </Button>
@@ -366,12 +368,12 @@ export function EditDecisionMenu({
               disabled={decide.isPending}
               onSelect={() => decide.mutate({ id: change.id, action: "approve" })}
             >
-              <CheckCheck /> Approve edit
+              <CheckCheck /> Approve
             </DropdownMenuItem>
           )}
           {canDecide && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setRejecting(true)}>
-              <X /> Reject edit
+            <DropdownMenuItem variant="destructive" disabled={decide.isPending} onSelect={() => setRejecting(true)}>
+              <X /> Reject
             </DropdownMenuItem>
           )}
           {canCancel && (
@@ -379,7 +381,7 @@ export function EditDecisionMenu({
               disabled={decide.isPending}
               onSelect={() => decide.mutate({ id: change.id, action: "cancel" })}
             >
-              <Undo2 /> Cancel my edit
+              <Undo2 /> Cancel request
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -396,43 +398,78 @@ export function EditDecisionMenu({
   );
 }
 
-/**
- * Beside a payment: "Edit waiting" (what and who; Approve / Reject / Cancel
- * are in the row's "…" menu) and "Edited" (its applied edits, on click).
- */
-export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment, "id" | "pending_change" | "edit_count"> }) {
+export function PaymentEditState({ payment: p }: { payment: Pick<EditablePayment, "id" | "pending_change" | "edit_count" | "latest_correction" | "rejected_correction"> }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const pc = p.pending_change;
+  const latest = p.latest_correction;
+  const rejected = p.rejected_correction;
   const edits = p.edit_count ?? 0;
-  if (!pc && edits === 0) return null;
+  if (!pc && edits === 0 && !rejected) return null;
   return (
     <>
       {pc && (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700">
-                <Hourglass className="size-3" /> Edit waiting
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs">
-              {pc.summary.map((s) => (
-                <p key={s}>{s}</p>
-              ))}
-              <p className="mt-1 opacity-80">
-                “{pc.reason}”{pc.requested_by_name ? ` — ${pc.requested_by_name}` : ""}
-              </p>
-            </TooltipContent>
-          </Tooltip>
-        </>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge variant="secondary" className="cursor-default bg-amber-500/10 text-amber-700">
+              <Hourglass className="size-3" /> Correction waiting
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">
+            {pc.summary.map((s) => (
+              <p key={s}>{s}</p>
+            ))}
+            <p className="mt-1 opacity-80">
+              &ldquo;{pc.reason}&rdquo;{pc.requested_by_name ? ` — ${pc.requested_by_name}` : ""}
+            </p>
+          </TooltipContent>
+        </Tooltip>
       )}
-      {edits > 0 && (
-        <button type="button" onClick={() => setHistoryOpen(true)} title="See its edits">
-          <Badge variant="secondary" className="hover:bg-muted cursor-pointer">
-            <History className="size-3" /> Edited{edits > 1 ? ` ×${edits}` : ""}
+
+      {latest && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" onClick={() => setHistoryOpen(true)} title="See corrections">
+              <Badge variant="secondary" className="hover:bg-muted cursor-pointer bg-emerald-500/10 text-emerald-700">
+                <History className="size-3" /> Corrected{edits > 1 ? ` ×${edits}` : ""}
+              </Badge>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">
+            {latest.summary.map((s) => (
+              <p key={s}>{s}</p>
+            ))}
+            <p className="mt-1 opacity-80">
+              &ldquo;{latest.reason}&rdquo;{latest.requested_by_name ? ` — asked by ${latest.requested_by_name}` : ""}{latest.decided_by_name ? `, approved by ${latest.decided_by_name}` : ""}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {!latest && edits > 0 && (
+        <button type="button" onClick={() => setHistoryOpen(true)} title="See corrections">
+          <Badge variant="secondary" className="hover:bg-muted cursor-pointer bg-emerald-500/10 text-emerald-700">
+            <History className="size-3" /> Corrected{edits > 1 ? ` ×${edits}` : ""}
           </Badge>
         </button>
       )}
+
+      {rejected && !pc && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge variant="secondary" className="cursor-default bg-destructive/10 text-destructive">
+              <X className="size-3" /> Correction rejected
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">
+            {rejected.summary.map((s) => (
+              <p key={s}>{s}</p>
+            ))}
+            <p className="mt-1 opacity-80">&ldquo;{rejected.reason}&rdquo;</p>
+            {rejected.reject_reason && <p className="mt-1">Reason: {rejected.reject_reason}</p>}
+            {rejected.decided_by_name && <p className="mt-1 opacity-80">by {rejected.decided_by_name}</p>}
+          </TooltipContent>
+        </Tooltip>
+      )}
+
       <PaymentEditsDialog paymentId={p.id} open={historyOpen} onClose={() => setHistoryOpen(false)} />
     </>
   );
@@ -443,6 +480,7 @@ const CHANGE_TONE: Record<ApiPaymentChangeStatus, string> = {
   approved: "bg-emerald-500/15 text-emerald-700",
   rejected: "bg-destructive/10 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
+  outdated: "bg-orange-500/10 text-orange-700",
 };
 
 export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "status" | "status_display"> }) {
@@ -453,7 +491,7 @@ export function ChangeStatusBadge({ change }: { change: Pick<ApiPaymentChange, "
   );
 }
 
-/** A payment's edits, every status, newest first. */
+/** A payment's corrections, every status, newest first. */
 export function PaymentEditsDialog({
   paymentId,
   open,
@@ -469,12 +507,12 @@ export function PaymentEditsDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edits of this payment</DialogTitle>
+          <DialogTitle>Corrections for this payment</DialogTitle>
         </DialogHeader>
         {q.isLoading ? (
           <Skeleton className="h-20 w-full" />
         ) : rows.length === 0 ? (
-          <p className="text-muted-foreground py-4 text-sm">No edits.</p>
+          <p className="text-muted-foreground py-4 text-sm">No corrections.</p>
         ) : (
           <ul className="divide-border max-h-[60vh] divide-y overflow-y-auto">
             {rows.map((c) => (
@@ -491,12 +529,12 @@ export function PaymentEditsDialog({
                     {s}
                   </p>
                 ))}
-                <p className="text-muted-foreground text-xs">“{c.reason}”</p>
+                <p className="text-muted-foreground text-xs">&ldquo;{c.reason}&rdquo;</p>
                 {c.decided_by_name && c.status !== "pending" && (
                   <p className="text-muted-foreground text-xs">
                     {c.status_display} by {c.decided_by_name}
                     {c.decided_at ? `, ${formatDateTime(c.decided_at)}` : ""}
-                    {c.reject_reason ? `: “${c.reject_reason}”` : ""}
+                    {c.reject_reason ? `: "${c.reject_reason}"` : ""}
                   </p>
                 )}
               </li>

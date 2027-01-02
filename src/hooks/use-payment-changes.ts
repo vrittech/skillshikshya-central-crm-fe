@@ -5,12 +5,12 @@ import { apiErrorMessage } from "@/lib/api";
 import { paymentChangesService } from "@/services/payment-changes.service";
 import type { ApiPaymentEditBody, ApiPaymentPendingChange, PaymentChangeListParams } from "@/types/leads-api";
 
-/** Who may edit a payment: at once (Payment: Edit), or by asking (Payment edits: Ask for an edit). */
+/** Who may request a correction vs approve one (US-4). */
 export function usePaymentEditRights() {
   const { hasPerm } = useAuth();
-  const direct = hasPerm("lead.change_payment");
-  const ask = hasPerm("lead.add_paymentchange");
-  return { direct, ask, any: direct || ask };
+  const canApprove = hasPerm("lead.approve_paymentchangerequest");
+  const canRequest = hasPerm("lead.change_payment");
+  return { direct: canApprove, ask: canRequest, any: canApprove || canRequest };
 }
 
 /** Pending and successful payments can be edited, one edit at a time. */

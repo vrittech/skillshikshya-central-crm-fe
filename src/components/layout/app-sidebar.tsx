@@ -24,6 +24,7 @@ import { useWorkspace } from "@/context/workspace";
 import { useNavFlags } from "@/hooks/use-nav-flags";
 import { cn } from "@/lib/utils";
 import { useTaskBadge } from "@/hooks/use-tasks";
+import { usePaymentChanges } from "@/hooks/use-payment-changes";
 import { navGroupsFor, navItemVisible, type NavItem } from "./nav";
 
 const COLLAPSE_KEY = "scc.sidebar.collapsed";
@@ -158,9 +159,11 @@ function SidebarLink({
       <span className="relative shrink-0">
         <item.icon className="size-4" />
         {item.badge === "tasks" && collapsed && <TaskBadge dot />}
+        {item.badge === "payment-corrections" && collapsed && <PaymentCorrectionsBadge dot />}
       </span>
       <span className={cn("min-w-0 flex-1 truncate", hideWhenCollapsed)}>{item.label}</span>
       {item.badge === "tasks" && !collapsed && <TaskBadge />}
+      {item.badge === "payment-corrections" && !collapsed && <PaymentCorrectionsBadge />}
     </NavLink>
   );
 }
@@ -235,6 +238,22 @@ function ProfileCard({ collapsed, hideWhenCollapsed }: { collapsed: boolean; hid
 }
 
 /** My overdue and due-today tasks (red when any is overdue); new ones count too. */
+function PaymentCorrectionsBadge({ dot = false }: { dot?: boolean }) {
+  const q = usePaymentChanges({ status: "pending", page_size: 1 });
+  const n = q.data?.count ?? 0;
+  if (n === 0) return null;
+  const tone = "bg-amber-500 text-white";
+  if (dot) return <span className={cn("absolute -top-1 -right-1 size-2 rounded-full", tone)} aria-hidden />;
+  return (
+    <span
+      className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums", tone)}
+      title={`${n} waiting correction${n === 1 ? "" : "s"}`}
+    >
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
 function TaskBadge({ dot = false }: { dot?: boolean }) {
   const q = useTaskBadge();
   const b = q.data;

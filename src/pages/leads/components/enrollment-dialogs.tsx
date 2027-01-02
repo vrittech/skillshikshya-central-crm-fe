@@ -345,6 +345,7 @@ function PaymentForm({
   const enrollments = enrollmentsQ.enrollments.filter((e) => e.status !== "cancelled");
   const target = enrollmentsQ.enrollments.find((e) => e.id === effectiveEnrollmentId);
   const left = target ? Number(target.remaining_amount) : null;
+  const pending = target ? Number(target.pending_total ?? "0") : 0;
 
   const [amount, setAmount] = useState("");
   // Now in Nepal time, whatever the browser's time zone, so the box shows the time in Nepal.
@@ -360,8 +361,10 @@ function PaymentForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const discountNum = canDiscount && discountOpen ? Number(discount) || 0 : 0;
   const hasDiscount = discountNum > 0;
-  // What can be paid now: what is left, less the discount given with it.
+  // What can be paid now: what is left, less the discount given with it, minus pending payments.
   const leftAfter = left != null && hasDiscount ? round(left - discountNum) : left;
+  const canTakeNow = leftAfter != null ? Math.max(round(leftAfter - pending), 0) : null;
+  const pendingCoversAll = canTakeNow != null && canTakeNow <= 0 && pending > 0 && (leftAfter ?? 0) > 0;
   const discountError =
     canDiscount && discountOpen && discount !== "" && !(Number(discount) > 0)
       ? "A discount must be more than 0."
@@ -370,11 +373,13 @@ function PaymentForm({
         : null;
   const reasonMissing = hasDiscount && !discountReason.trim();
   const amountError = amount
-    ? paymentAmountError(amount, leftAfter)
-    : leftAfter != null && leftAfter <= 0
-      ? hasDiscount
-        ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
-        : "Nothing left to pay"
+    ? paymentAmountError(amount, canTakeNow)
+    : canTakeNow != null && canTakeNow <= 0
+      ? pendingCoversAll
+        ? `${formatNPR(pending)} is already pending — nothing more can be taken now.`
+        : hasDiscount
+          ? "Nothing left to pay after the discount. Use Add discount on the enrollment instead."
+          : "Nothing left to pay"
       : null;
   const addPayment = useAddPayment(effectiveLeadId, effectiveEnrollmentId);
   const saving = addPayment.isPending;
@@ -482,8 +487,8 @@ function PaymentForm({
                 <Label htmlFor="payment-amount" required>
                   Amount
                 </Label>
-                {leftAfter != null && leftAfter > 0 && (
-                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(leftAfter))}>
+                {canTakeNow != null && canTakeNow > 0 && (
+                  <PillButton className="-my-1 px-2 py-0.5" onClick={() => setAmount(String(canTakeNow))}>
                     Full
                   </PillButton>
                 )}
@@ -494,6 +499,7 @@ function PaymentForm({
                 inputMode="decimal"
                 min={0}
                 value={amount}
+                disabled={!!pendingCoversAll}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setServerErrors((p) => ({ ...p, amount: "" }));
@@ -504,13 +510,21 @@ function PaymentForm({
               ) : (
                 left != null && (
                   <p className="text-muted-foreground text-xs">
-                    Left to pay {formatNPR(left)}
-                    {hasDiscount && leftAfter != null && <> → after discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                    {pending > 0 ? (
+                      <>
+                        {formatNPR(canTakeNow ?? 0)} can be taken now ({formatNPR(pending)} pending)
+                        {hasDiscount && leftAfter != null && <> · after discount {formatNPR(Math.max(leftAfter, 0))} left</>}
+                      </>
+                    ) : (
+                      <>
+                        Left to pay {formatNPR(left)}
+                        {hasDiscount && leftAfter != null && <> · after discount {formatNPR(Math.max(leftAfter, 0))}</>}
+                      </>
+                    )}
                   </p>
                 )
               )}
-            </div>
-            <div className="grid gap-2">
+            </div>            <div className="grid gap-2">
               <Label htmlFor="payment-reference">Reference</Label>
               <Input
                 id="payment-reference"

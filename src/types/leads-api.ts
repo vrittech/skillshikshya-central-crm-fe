@@ -593,6 +593,8 @@ export interface ApiEnrollment {
   discounts_total?: string;
   write_offs_total?: string;
   refunds_total?: string;
+  /** Sum of pending (unconfirmed) payments on this enrollment. */
+  pending_total?: string;
   /** agreed + extra charges - discounts - write-offs - paid + refunds. Below 0 = credit. */
   remaining_amount: string;
   is_full_paid: boolean;
@@ -898,9 +900,27 @@ export interface ApiPaymentPendingChange {
 }
 
 /** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
+
+export interface ApiPaymentLatestCorrection {
+  id: number;
+  summary: string[];
+  reason: string;
+  requested_by_name: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
+
+export interface ApiPaymentRejectedCorrection {
+  id: number;
+  summary: string[];
+  reason: string;
+  reject_reason: string;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
 export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
 
-export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled" | "outdated";
 
 /** One edit of a payment, applied or asked for — GET /api/payment-changes/. */
 export interface ApiPaymentChange {
@@ -1156,6 +1176,8 @@ export interface ApiPaymentListRow {
   received_by_name?: string;
   receipt_number?: string | null;
   pending_change?: ApiPaymentPendingChange | null;
+  latest_correction?: ApiPaymentLatestCorrection | null;
+  rejected_correction?: ApiPaymentRejectedCorrection | null;
   edit_count?: number;
 }
 
