@@ -21,6 +21,8 @@ export interface PaymentRow {
   receiptNumber?: string | null;
   paymentMethod?: ApiPaymentMethod | null;
   pendingChange?: ApiPaymentPendingChange | null;
+  latestCorrection?: import("@/types/leads-api").ApiPaymentLatestCorrection | null;
+  rejectedCorrection?: import("@/types/leads-api").ApiPaymentRejectedCorrection | null;
   editCount?: number;
 }
 
@@ -69,6 +71,8 @@ export function usePayments({ page, pageSize, search, status, account }: Payment
     receiptNumber: p.receipt_number,
     paymentMethod: p.payment_method,
     pendingChange: p.pending_change ?? null,
+    latestCorrection: p.latest_correction ?? null,
+    rejectedCorrection: p.rejected_correction ?? null,
     editCount: p.edit_count ?? 0,
   }));
   const count = query.data?.count ?? 0;

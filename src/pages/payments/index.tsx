@@ -235,7 +235,7 @@ export default function PaymentsPage() {
                       {/* Its buttons and dialogs don't open the lead. */}
                       <span className="contents" onClick={(e) => e.stopPropagation()}>
                         <PaymentEditState
-                          payment={{ id: Number(p.id), pending_change: p.pendingChange, edit_count: p.editCount }}
+                          payment={{ id: Number(p.id), pending_change: p.pendingChange, latest_correction: p.latestCorrection, rejected_correction: p.rejectedCorrection, edit_count: p.editCount }}
                         />
                       </span>
                     </div>
@@ -262,6 +262,8 @@ export default function PaymentsPage() {
                               transaction_reference: p.reference ?? null,
                               payment_method: p.paymentMethod,
                               pending_change: p.pendingChange,
+                              latest_correction: p.latestCorrection,
+                              rejected_correction: p.rejectedCorrection,
                               edit_count: p.editCount,
                             }}
                           />

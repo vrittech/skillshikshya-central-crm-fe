@@ -897,6 +897,24 @@ export interface ApiPaymentPendingChange {
 }
 
 /** POST …/payments/{id}/edit/: only the fields that change, plus the reason. */
+
+export interface ApiPaymentLatestCorrection {
+  id: number;
+  summary: string[];
+  reason: string;
+  requested_by_name: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
+
+export interface ApiPaymentRejectedCorrection {
+  id: number;
+  summary: string[];
+  reason: string;
+  reject_reason: string;
+  decided_by_name: string | null;
+  decided_at: string | null;
+}
 export type ApiPaymentEditBody = Omit<ApiPaymentEditFields, "account_name"> & { reason: string };
 
 export type ApiPaymentChangeStatus = "pending" | "approved" | "rejected" | "cancelled" | "outdated";
@@ -1155,6 +1173,8 @@ export interface ApiPaymentListRow {
   received_by_name?: string;
   receipt_number?: string | null;
   pending_change?: ApiPaymentPendingChange | null;
+  latest_correction?: ApiPaymentLatestCorrection | null;
+  rejected_correction?: ApiPaymentRejectedCorrection | null;
   edit_count?: number;
 }
 
