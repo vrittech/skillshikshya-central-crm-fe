@@ -1,5 +1,4 @@
 import {
-  ArrowLeftRight,
   Ban,
   Check,
   CheckCheck,
@@ -22,22 +21,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/auth";
-import { useRole } from "@/context/role";
-import { useChangePaymentAccount, useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
+import { useDeletePayment, usePaymentAction } from "@/hooks/use-leads";
+import { useDecidePaymentChange } from "@/hooks/use-payment-changes";
+import { canRequestCorrection, useDecideCorrection, usePaymentCorrectionRights } from "@/hooks/use-payment-corrections";
 import { formatNPR } from "@/lib/leads-format";
-import { AccountChips } from "./payment-fields";
-import { canEditPayment, useDecidePaymentChange, usePaymentEditRights } from "@/hooks/use-payment-changes";
-import { PaymentEditDialog, PaymentEditsDialog, RejectEditDialog, type EditablePayment } from "./payment-edit";
+import { RequestCorrectionDialog, type CorrectablePayment } from "./payment-correction";
+import { PaymentEditsDialog, RejectEditDialog } from "./payment-edit";
 
 /**
- * One payment's "…" menu: Edit (at once, or asked for and approved; with a
- * reason), Approve / Reject / Cancel a waiting edit, See edits, Confirm
- * (pending -> successful), Create receipt (a successful payment whose receipt
- * was cancelled), Change account and Void (both need a reason), and Delete (for
- * good, with a reason). The edit items need `edit` (the payment's fields); the
- * rest need Payment: Edit.
+ * One payment's "…" menu: Request correction (amount, date, account, reference
+ * or note, which someone else approves), Approve / Reject a waiting correction
+ * or Withdraw my own, Confirm (pending -> successful), Create receipt (a
+ * successful payment whose receipt was cancelled), Void (needs a reason), and
+ * Delete (for good, with a reason). The correction items need `edit` (the
+ * payment's fields). An edit from before corrections can still be decided.
  */
 export function PaymentActions({
   leadId,
@@ -59,43 +57,70 @@ export function PaymentActions({
   receiptNumber?: string | null;
   accountId?: number | null;
   accountName?: string;
-  /** The payment's fields, to edit it (or ask for an edit). Left out: no Edit button. */
-  edit?: Omit<EditablePayment, "id" | "leadId" | "enrollmentId" | "status" | "amount" | "account" | "account_name">;
+  /** The payment's fields, to ask for a correction. Left out: no Request correction. */
+  edit?: Omit<CorrectablePayment, "id" | "leadId" | "enrollmentId" | "status" | "amount" | "account" | "account_name">;
 }) {
-  const { can } = useRole();
-  const manage = can("payment.manage");
-  const rights = usePaymentEditRights();
-  const [editOpen, setEditOpen] = useState(false);
-  const editable: EditablePayment | null = edit
+  const rights = usePaymentCorrectionRights();
+  const manage = rights.ask;
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const correctable: CorrectablePayment | null = edit
     ? { ...edit, id: paymentId, leadId, enrollmentId, status, amount, account: accountId, account_name: accountName }
     : null;
-  const showEdit = !!editable && rights.any && canEditPayment(editable);
+  const canAsk = !!correctable && rights.ask && canRequestCorrection(correctable);
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { user, hasPerm } = useAuth();
   const canDelete = hasPerm("lead.delete_payment");
   const del = useDeletePayment();
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [newAccount, setNewAccount] = useState<number | null>(null);
   const mutation = usePaymentAction();
-  const changeAccount = useChangePaymentAccount();
   const ids = { leadId, enrollmentId, id: paymentId };
   const canVoid = status === "pending" || status === "successful";
   const needsReceipt = status === "successful" && receiptNumber === null;
 
+  // The correction waiting on it. Nobody decides their own, the super admin included.
+  const wc = edit?.waiting_correction ?? null;
+  const myCorrection = !!wc && wc.requested_by != null && wc.requested_by === user?.id;
+  const canDecide = !!wc && rights.decide && !myCorrection;
+  const decide = useDecideCorrection();
+  const [rejectCorrectionOpen, setRejectCorrectionOpen] = useState(false);
+
+  // An edit from before corrections, still waiting.
   const pc = edit?.pending_change ?? null;
   const editCount = edit?.edit_count ?? 0;
   const decideEdit = useDecidePaymentChange();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [editsOpen, setEditsOpen] = useState(false);
-  const canDecideEdit = !!pc && rights.direct;
   const canCancelEdit = !!pc && pc.requested_by != null && pc.requested_by === user?.id;
+  const canDecideEdit = !!pc && rights.decide && !canCancelEdit;
 
   // Everything sits in one "…" menu, in this order.
   const main = [
-    showEdit && (
-      <DropdownMenuItem key="edit" onSelect={() => setEditOpen(true)}>
-        <Pencil /> {rights.direct ? "Edit payment" : "Ask for an edit"}
+    canAsk && (
+      <DropdownMenuItem key="correct" onSelect={() => setCorrectOpen(true)}>
+        <Pencil /> Request correction
+      </DropdownMenuItem>
+    ),
+    canDecide && (
+      <DropdownMenuItem
+        key="approve-correction"
+        disabled={decide.isPending}
+        onSelect={() => decide.mutate({ id: wc.id, action: "approve" })}
+      >
+        <CheckCheck /> Approve correction
+      </DropdownMenuItem>
+    ),
+    canDecide && (
+      <DropdownMenuItem key="reject-correction" onSelect={() => setRejectCorrectionOpen(true)}>
+        <X /> Reject correction
+      </DropdownMenuItem>
+    ),
+    myCorrection && (
+      <DropdownMenuItem
+        key="withdraw-correction"
+        disabled={decide.isPending}
+        onSelect={() => decide.mutate({ id: wc.id, action: "withdraw" })}
+      >
+        <Undo2 /> Withdraw my correction
       </DropdownMenuItem>
     ),
     canDecideEdit && (
@@ -144,17 +169,6 @@ export function PaymentActions({
         <FileText /> Create receipt
       </DropdownMenuItem>
     ),
-    manage && (
-      <DropdownMenuItem
-        key="account"
-        onSelect={() => {
-          setNewAccount(null);
-          setAccountOpen(true);
-        }}
-      >
-        <ArrowLeftRight /> Change account
-      </DropdownMenuItem>
-    ),
   ].filter(Boolean);
   const danger = [
     manage && canVoid && (
@@ -191,7 +205,23 @@ export function PaymentActions({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {editable && <PaymentEditDialog open={editOpen} onClose={() => setEditOpen(false)} payment={editable} />}
+      {correctable && (
+        <RequestCorrectionDialog open={correctOpen} onClose={() => setCorrectOpen(false)} payment={correctable} />
+      )}
+      {wc && (
+        <ReasonDialog
+          open={rejectCorrectionOpen}
+          onClose={() => setRejectCorrectionOpen(false)}
+          title="Reject correction"
+          description={wc.summary.join("; ")}
+          confirmLabel="Reject correction"
+          destructive
+          pending={decide.isPending}
+          onConfirm={(reason) =>
+            decide.mutate({ id: wc.id, action: "reject", reason }, { onSuccess: () => setRejectCorrectionOpen(false) })
+          }
+        />
+      )}
       {pc && (
         <RejectEditDialog
           open={rejectOpen}
@@ -234,27 +264,6 @@ export function PaymentActions({
           mutation.mutate({ ...ids, action: "void", reason }, { onSuccess: () => setVoidOpen(false) })
         }
       />
-      <ReasonDialog
-        open={accountOpen}
-        onClose={() => setAccountOpen(false)}
-        title="Change account"
-        description={`${formatNPR(amount)}${accountName ? ` · now in ${accountName}` : ""}`}
-        confirmLabel="Change account"
-        pending={changeAccount.isPending}
-        confirmDisabled={newAccount == null}
-        onConfirm={(reason) =>
-          newAccount != null &&
-          changeAccount.mutate(
-            { ...ids, account: newAccount, reason },
-            { onSuccess: () => setAccountOpen(false) },
-          )
-        }
-      >
-        <div className="grid gap-2">
-          <Label>New account</Label>
-          <AccountChips value={newAccount} onChange={setNewAccount} exclude={accountId} remember={false} />
-        </div>
-      </ReasonDialog>
     </>
   );
 }
