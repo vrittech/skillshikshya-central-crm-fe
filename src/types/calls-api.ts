@@ -46,4 +46,8 @@ export interface CallsSummary {
   average_seconds: number;
   inbound: number;
   outbound: number;
+  connected: number;
+  connect_rate: number;
+  per_day: { date: string; calls: number }[];
+  top_callers: { name: string; calls: number }[];
 }
