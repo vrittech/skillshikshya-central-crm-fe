@@ -48,9 +48,7 @@ const EMPTY_TEXT: Record<PaymentChangeStatus, string> = {
 export default function PaymentChangesPage() {
   const { hasPerm } = useAuth();
   if (!hasPerm(APPROVE)) {
-    return (
-      <NoAccess message="You don’t have permission to review payment corrections. Ask an accounts manager to approve them." />
-    );
+    return <NoAccess />;
   }
   return <PaymentChangesInbox />;
 }
